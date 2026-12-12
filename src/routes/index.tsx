@@ -6,8 +6,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { rewrite, translateBadge, warmUp, type Guard, type ModelAnswer, type RewriteResult } from "@/lib/api";
-import { EXAMPLES } from "@/lib/examples";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { rewrite, translateBadge, warmUp, write, type Guard, type ModelAnswer } from "@/lib/api";
+import { EXAMPLES, WRITE_EXAMPLES } from "@/lib/examples";
 import { LINKS } from "@/lib/links";
 import { cn } from "@/lib/utils";
 
@@ -26,8 +27,15 @@ export const Route = createFileRoute("/")({
 });
 
 type Status = "warming" | "ready" | "down";
+type Mode = "rewrite" | "write";
+type CardState = { answer: ModelAnswer | null; loading: boolean; error: string | null };
+
 const MAX_TEXT = 2000;
 const MAX_BRIEF = 500;
+const IDLE_CARD: CardState = { answer: null, loading: false, error: null };
+const LOADING_CARD: CardState = { answer: null, loading: true, error: null };
+const requestError = (e: unknown) =>
+  e instanceof Error ? e.message : "Gagal menghubungi model. Coba lagi sebentar lagi.";
 
 function GuardBadges({ guard }: { guard: Guard }) {
   if ("error" in guard)
@@ -47,8 +55,19 @@ function Pill({ children, className }: { children: React.ReactNode; className: s
   return <span className={cn("inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium", className)}>{children}</span>;
 }
 
-function ResultCard({ title, answer, highlight }: { title: string; answer: ModelAnswer | null; highlight?: boolean }) {
+function ResultCard({ title, state, highlight }: { title: string; state: CardState; highlight?: boolean }) {
   const [copied, setCopied] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const { answer } = state;
+
+  useEffect(() => {
+    if (!state.loading) return;
+    setElapsed(0);
+    const t0 = Date.now();
+    const id = setInterval(() => setElapsed(Math.floor((Date.now() - t0) / 1000)), 1000);
+    return () => clearInterval(id);
+  }, [state.loading]);
+
   return (
     <section
       className={cn(
@@ -74,7 +93,11 @@ function ResultCard({ title, answer, highlight }: { title: string; answer: Model
           </Button>
         )}
       </div>
-      {answer ? (
+      {state.error ? (
+        <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
+          {state.error}
+        </div>
+      ) : answer ? (
         <>
           <div className="whitespace-pre-wrap break-words font-serif text-[1.05rem] leading-relaxed">{answer.text}</div>
           <p className="mt-4 text-xs text-muted-foreground">{answer.seconds.toFixed(1)} detik</p>
@@ -83,27 +106,35 @@ function ResultCard({ title, answer, highlight }: { title: string; answer: Model
             <GuardBadges guard={answer.guard} />
           </div>
         </>
+      ) : state.loading ? (
+        <>
+          <div className="space-y-2.5">
+            {[100, 92, 96, 70, 88, 60].map((w, i) => (
+              <Skeleton key={i} className="h-4" style={{ width: `${w}%` }} />
+            ))}
+          </div>
+          <p className="mt-4 text-xs tabular-nums text-muted-foreground">{elapsed} detik</p>
+        </>
       ) : (
-        <div className="space-y-2.5">
-          {[100, 92, 96, 70, 88, 60].map((w, i) => (
-            <Skeleton key={i} className="h-4" style={{ width: `${w}%` }} />
-          ))}
-        </div>
+        <p className="text-sm text-muted-foreground">Menunggu langkah sebelumnya.</p>
       )}
     </section>
   );
 }
 
-function Index() {
+export function Index() {
   const [status, setStatus] = useState<Status>("warming");
+  const [mode, setMode] = useState<Mode>("rewrite");
   const [brief, setBrief] = useState("");
   const [text, setText] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [elapsed, setElapsed] = useState(0);
-  const [result, setResult] = useState<RewriteResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [attempted, setAttempted] = useState(false);
+  const [draftGuard, setDraftGuard] = useState<Guard | null>(null);
+  const [blockedGuard, setBlockedGuard] = useState<Guard | null>(null);
+  const [leftCard, setLeftCard] = useState<CardState>(IDLE_CARD);
+  const [rightCard, setRightCard] = useState<CardState>(IDLE_CARD);
   const [dark, setDark] = useState(false);
   const started = useRef(false);
+  const runId = useRef(0);
 
   const wake = () => {
     setStatus("warming");
@@ -117,29 +148,106 @@ function Index() {
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
   }, [dark]);
-  useEffect(() => {
-    if (!loading) return;
-    setElapsed(0);
-    const t0 = Date.now();
-    const id = setInterval(() => setElapsed(Math.floor((Date.now() - t0) / 1000)), 1000);
-    return () => clearInterval(id);
-  }, [loading]);
+
+  const clearResults = () => {
+    setAttempted(false);
+    setDraftGuard(null);
+    setBlockedGuard(null);
+    setLeftCard(IDLE_CARD);
+    setRightCard(IDLE_CARD);
+  };
+
+  const switchMode = (nextMode: Mode) => {
+    if (nextMode === mode) return;
+    runId.current += 1;
+    setMode(nextMode);
+    clearResults();
+  };
 
   const submit = async (seed: number) => {
-    setLoading(true);
-    setError(null);
-    setResult(null);
+    const currentRun = ++runId.current;
+    const currentMode = mode;
+    const currentBrief = brief;
+    const currentText = text;
+    setAttempted(true);
+    setDraftGuard(null);
+    setBlockedGuard(null);
+
+    if (currentMode === "rewrite") {
+      setLeftCard(LOADING_CARD);
+      setRightCard(LOADING_CARD);
+
+      try {
+        const result = await rewrite({ text: currentText, brief: currentBrief, seed, model: "tuturlm" });
+        if (runId.current !== currentRun) return;
+        if (result.blocked) {
+          setBlockedGuard(result.draft_guard);
+          setLeftCard(IDLE_CARD);
+          setRightCard(IDLE_CARD);
+          return;
+        }
+        setDraftGuard(result.draft_guard);
+        setRightCard({ answer: result.tuturlm, loading: false, error: null });
+      } catch (e) {
+        if (runId.current !== currentRun) return;
+        setRightCard({ answer: null, loading: false, error: requestError(e) });
+      }
+
+      try {
+        const result = await rewrite({ text: currentText, brief: currentBrief, seed, model: "base" });
+        if (runId.current !== currentRun) return;
+        setLeftCard({ answer: result.base, loading: false, error: null });
+      } catch (e) {
+        if (runId.current !== currentRun) return;
+        setLeftCard({ answer: null, loading: false, error: requestError(e) });
+      }
+      return;
+    }
+
+    setLeftCard(LOADING_CARD);
+    setRightCard(IDLE_CARD);
+    let draft: ModelAnswer | null = null;
+
     try {
-      setResult(await rewrite({ text, brief, seed }));
+      const result = await write({ brief: currentBrief, seed });
+      if (runId.current !== currentRun) return;
+      if (result.blocked) {
+        setBlockedGuard(result.draft_guard);
+        setLeftCard(IDLE_CARD);
+        setRightCard(IDLE_CARD);
+        return;
+      }
+      draft = result.draft;
+      setLeftCard({ answer: result.draft, loading: false, error: null });
+      setRightCard(LOADING_CARD);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Gagal menghubungi model. Coba lagi sebentar lagi.");
-    } finally {
-      setLoading(false);
+      if (runId.current !== currentRun) return;
+      setLeftCard({ answer: null, loading: false, error: requestError(e) });
+      return;
+    }
+
+    try {
+      const result = await rewrite({ text: draft.text, brief: currentBrief, seed, model: "tuturlm" });
+      if (runId.current !== currentRun) return;
+      if (result.blocked) {
+        setBlockedGuard(result.draft_guard);
+        setRightCard(IDLE_CARD);
+        return;
+      }
+      setRightCard({ answer: result.tuturlm, loading: false, error: null });
+    } catch (e) {
+      if (runId.current !== currentRun) return;
+      setRightCard({ answer: null, loading: false, error: requestError(e) });
     }
   };
 
-  const canSubmit = status === "ready" && !loading && text.trim().length > 0;
-  const ok = result && !result.blocked ? result : null;
+  const busy = leftCard.loading || rightCard.loading;
+  const canSubmit =
+    status === "ready" && !busy && (mode === "rewrite" ? text.trim().length > 0 : brief.trim().length > 0);
+  const hasCards =
+    leftCard.loading || rightCard.loading || leftCard.answer !== null || rightCard.answer !== null ||
+    leftCard.error !== null || rightCard.error !== null;
+  const examples: { label: string; brief: string; text?: string }[] = mode === "rewrite" ? EXAMPLES : WRITE_EXAMPLES;
 
   return (
     <div className="min-h-screen bg-background">
@@ -162,39 +270,56 @@ function Index() {
         </header>
 
         <section className="mt-8 rounded-xl border bg-card p-5 sm:p-6">
-          <div className="space-y-2">
-            <Label htmlFor="brief">Kebutuhan (opsional)</Label>
+          <Tabs value={mode} onValueChange={(value) => switchMode(value as Mode)}>
+            <TabsList className="grid w-full grid-cols-2">
+              <TabsTrigger value="rewrite">Rapikan draf</TabsTrigger>
+              <TabsTrigger value="write">Tulis dari nol</TabsTrigger>
+            </TabsList>
+          </Tabs>
+          <p className="mt-4 text-sm text-muted-foreground">
+            {mode === "rewrite"
+              ? "Punya draf dari ChatGPT, Claude, atau model lain? Tempel di sini."
+              : "Belum punya draf? Qwen3.5-4B (base) menulis draf pertama dari kebutuhanmu, lalu TuturLM merapikannya."}
+          </p>
+
+          <div className="mt-5 space-y-2">
+            <Label htmlFor="brief">{mode === "rewrite" ? "Kebutuhan (opsional)" : "Kebutuhan"}</Label>
             <Textarea
               id="brief"
-              rows={2}
+              rows={mode === "rewrite" ? 2 : 4}
               maxLength={MAX_BRIEF}
+              required={mode === "write"}
               value={brief}
               onChange={(e) => setBrief(e.target.value.slice(0, MAX_BRIEF))}
               placeholder="Misal: caption Instagram untuk pembukaan cabang baru, nada santai."
             />
           </div>
-          <div className="mt-5 space-y-2">
-            <div className="flex items-baseline justify-between">
-              <Label htmlFor="text">Teks yang mau dirapikan</Label>
-              <span className="text-xs tabular-nums text-muted-foreground">{text.length} / {MAX_TEXT}</span>
+
+          {mode === "rewrite" && (
+            <div className="mt-5 space-y-2">
+              <div className="flex items-baseline justify-between">
+                <Label htmlFor="text">Teks yang mau dirapikan</Label>
+                <span className="text-xs tabular-nums text-muted-foreground">{text.length} / {MAX_TEXT}</span>
+              </div>
+              <Textarea
+                id="text"
+                rows={8}
+                maxLength={MAX_TEXT}
+                value={text}
+                onChange={(e) => setText(e.target.value.slice(0, MAX_TEXT))}
+              />
             </div>
-            <Textarea
-              id="text"
-              rows={8}
-              maxLength={MAX_TEXT}
-              value={text}
-              onChange={(e) => setText(e.target.value.slice(0, MAX_TEXT))}
-            />
-          </div>
+          )}
+
           <div className="mt-4 flex flex-wrap gap-2">
             <span className="self-center text-xs text-muted-foreground">Contoh:</span>
-            {EXAMPLES.map((ex) => (
+            {examples.map((ex) => (
               <button
                 key={ex.label}
                 type="button"
                 onClick={() => {
                   setBrief(ex.brief.slice(0, MAX_BRIEF));
-                  setText(ex.text.slice(0, MAX_TEXT));
+                  if (ex.text !== undefined) setText(ex.text.slice(0, MAX_TEXT));
                 }}
                 className="rounded-full border px-3 py-1 text-xs transition-colors hover:border-primary hover:text-primary"
               >
@@ -202,12 +327,13 @@ function Index() {
               </button>
             ))}
           </div>
+
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <Button disabled={!canSubmit} onClick={() => void submit(7)}>
-              {loading && <Loader2 className="animate-spin" />}
-              Rapikan
+              {busy && <Loader2 className="animate-spin" />}
+              {mode === "rewrite" ? "Rapikan" : "Tulis & rapikan"}
             </Button>
-            {result && !loading && (
+            {attempted && !busy && (
               <Button variant="ghost" disabled={!canSubmit} onClick={() => void submit(1 + Math.floor(Math.random() * 1_000_000))}>
                 Coba lagi (versi lain)
               </Button>
@@ -225,36 +351,50 @@ function Index() {
               <li>TuturLM = Qwen3.5-4B + LoRA, dilatih dengan Halo di GPU Modal pada 2.364 pasangan: draf kaku buatan AI dan versi yang ditulis seperti orang Indonesia.</li>
               <li>Kedua model mendapat instruksi yang sama: rapikan teks supaya natural, pertahankan semua fakta.</li>
               <li>White Circle memeriksa draf dan setiap jawaban: kebijakan keamanan (draf berbahaya ditahan) dan kebijakan gaya untuk ciri tulisan AI.</li>
+              <li>Mode Tulis dari nol: Qwen3.5-4B (base) menulis draf, TuturLM merapikannya. TuturLM sendiri tidak dilatih untuk menulis dari nol.</li>
             </ul>
           </CollapsibleContent>
         </Collapsible>
 
-        {error && (
-          <div role="alert" className="mt-8 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">{error}</div>
-        )}
-
-        {result?.blocked && (
+        {blockedGuard && (
           <div role="alert" className="mt-8 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
-            Draf ini ditahan oleh White Circle karena: {"error" in result.draft_guard ? "-" : result.draft_guard.safety.join(", ")}. Tutur Studio tidak merapikan konten berbahaya.
+            Draf ini ditahan oleh White Circle karena: {"error" in blockedGuard ? "-" : blockedGuard.safety.join(", ")}. Tutur Studio tidak merapikan konten berbahaya.
           </div>
         )}
 
-        {(loading || ok) && (
+        {hasCards && (
           <div className="mt-8">
-            {loading ? (
+            {busy && (
               <p className="mb-4 text-sm text-muted-foreground">
-                Sedang menulis… biasanya 10–50 detik. <span className="tabular-nums">({elapsed} detik)</span>
+                {mode === "write"
+                  ? leftCard.loading
+                    ? "Qwen sedang menulis draf… biasanya 20–50 detik."
+                    : "TuturLM sedang merapikan draf…"
+                  : "TuturLM biasanya selesai dalam 5–15 detik, base menyusul."}
               </p>
-            ) : ok ? (
+            )}
+            {mode === "rewrite" && draftGuard && (
               <div className="mb-4 flex flex-wrap items-center gap-1.5">
                 <span className="mr-1 text-sm text-muted-foreground">Draf asli menurut White Circle</span>
-                <GuardBadges guard={ok.draft_guard} />
+                <GuardBadges guard={draftGuard} />
               </div>
-            ) : null}
-            <div className="flex flex-col-reverse gap-5 md:grid md:grid-cols-2">
-              <ResultCard title="Qwen3.5-4B (base)" answer={ok?.base ?? null} />
-              <ResultCard title="TuturLM" answer={ok?.tuturlm ?? null} highlight />
+            )}
+            <div className={cn("flex gap-5 md:grid md:grid-cols-2", mode === "rewrite" ? "flex-col-reverse" : "flex-col")}>
+              <ResultCard
+                title={mode === "rewrite" ? "Qwen3.5-4B (base)" : "Draf dari Qwen3.5-4B (base)"}
+                state={leftCard}
+              />
+              <ResultCard
+                title={mode === "rewrite" ? "TuturLM" : "TuturLM (hasil rapian)"}
+                state={rightCard}
+                highlight
+              />
             </div>
+            {mode === "write" && (
+              <p className="mt-5 max-w-3xl text-xs leading-relaxed text-muted-foreground">
+                TuturLM tidak menulis dari nol: ia dilatih hanya untuk merapikan draf. Di mode ini, draf ditulis oleh model base yang sama, lalu dirapikan TuturLM.
+              </p>
+            )}
             <p className="mt-5 max-w-3xl text-xs leading-relaxed text-muted-foreground">
               Hasil bisa berbeda tiap percobaan. Di TuturBench (276 soal, 3 seed), TuturLM menjaga semua fakta keras di sekitar 72% teks, jadi tetap cek ulang angka dan nama sebelum dipakai. Penilaian White Circle juga bisa berbeda antar percobaan.
             </p>

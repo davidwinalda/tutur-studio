@@ -20,3 +20,14 @@ export const EXAMPLES: { label: string; brief: string; text: string }[] = [
     "text": "Subjek: Pengingat Jadwal Pemeriksaan HbA1c – Senin, 4 November 2024\n\nYth. Ibu Ratna Dewi,\n\nMengingatkan appointment Ibu untuk cek gula darah HbA1c di Klinik Sehat Sentosa, Jakarta Pusat:\n\nSenin, 4 November 2024, pukul 09.00 WIB.\n\nMohon datang 15 menit lebih awal (pukul 08.45) untuk pendaftaran ulang, puasa minimal 8 jam sebelum pemeriksaan, dan bawa hasil lab terakhir tanggal 15 Oktober 2024.\n\nKonfirmasi kehadiran paling lambat 24 jam sebelum jadwal ke 0812-3456-7890. Kalau berhalangan atau ingin ubah jadwal, hubungi kami di nomor yang sama.\n\nTerima kasih.\n\nHormat kami,\n\nAdmin Klinik Sehat Sentosa\nJakarta Pusat\nTelp/WA: 0812-3456-7890"
   }
 ];
+
+export const WRITE_EXAMPLES: { label: string; brief: string }[] = [
+  {
+    label: "Caption kopi",
+    brief: 'Buatkan caption Instagram untuk promo kedai kopi "Kopi Senja" di Bandung: diskon 20% semua menu kopi susu, 15–17 Desember 2026, jam 10.00–14.00, khusus dine-in. CTA: follow @kopisenja.bdg.',
+  },
+  {
+    label: "Broadcast WA toko",
+    brief: 'Buatkan pesan broadcast WhatsApp untuk pelanggan toko sepatu "Langkah Lokal" di Surabaya: semua sneakers diskon 30% tanggal 20–22 Desember 2026, berlaku di toko Jl. Tunjungan 45 dan online di langkahlokal.id. Gratis ongkir minimal belanja Rp300.000.',
+  },
+];

@@ -2,9 +2,15 @@ export const API_BASE = "https://davidwinalda94--tutur-studio-studio-web.us-east
 
 export type Guard = { safety: string[]; style: string[]; checked: number } | { error: string };
 export type ModelAnswer = { text: string; seconds: number; guard: Guard };
-export type RewriteResult =
+export type TuturLmRewriteResult =
   | { blocked: true; draft_guard: Guard }
-  | { blocked: false; draft_guard: Guard; tuturlm: ModelAnswer; base: ModelAnswer };
+  | { blocked: false; draft_guard: Guard; tuturlm: ModelAnswer };
+export type BaseRewriteResult = { blocked: false; base: ModelAnswer };
+export type WriteResult =
+  | { blocked: true; draft_guard: Guard }
+  | { blocked: false; draft: ModelAnswer };
+
+type RewriteRequest = { text: string; brief: string; seed: number; model: "tuturlm" | "base" };
 
 const TIMEOUT_MS = 180_000;
 
@@ -18,25 +24,10 @@ async function fetchWithTimeout(url: string, init: RequestInit = {}) {
   }
 }
 
-export async function warmUp(): Promise<boolean> {
-  for (let i = 0; i < 2; i++) {
-    try {
-      const r = await fetchWithTimeout(`${API_BASE}/health`);
-      if (r.ok) {
-        const j = (await r.json()) as { ok?: boolean };
-        if (j.ok) return true;
-      }
-    } catch {
-      /* retry */
-    }
-  }
-  return false;
-}
-
-export async function rewrite(body: { text: string; brief: string; seed: number }): Promise<RewriteResult> {
+async function post<T>(path: string, body: unknown): Promise<T> {
   let r: Response;
   try {
-    r = await fetchWithTimeout(`${API_BASE}/rewrite`, {
+    r = await fetchWithTimeout(`${API_BASE}${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -50,7 +41,34 @@ export async function rewrite(body: { text: string; brief: string; seed: number 
     throw new Error(typeof j.detail === "string" ? j.detail : "Terlalu banyak permintaan. Coba lagi sebentar lagi.");
   }
   if (!r.ok) throw new Error("Gagal menghubungi model. Coba lagi sebentar lagi.");
-  return (await r.json()) as RewriteResult;
+  return (await r.json()) as T;
+}
+
+export function warmUp(): Promise<boolean> {
+  return (async () => {
+    for (let i = 0; i < 2; i++) {
+      try {
+        const r = await fetchWithTimeout(`${API_BASE}/health`);
+        if (r.ok) {
+          const j = (await r.json()) as { ok?: boolean };
+          if (j.ok) return true;
+        }
+      } catch {
+        /* retry */
+      }
+    }
+    return false;
+  })();
+}
+
+export function rewrite(body: RewriteRequest & { model: "tuturlm" }): Promise<TuturLmRewriteResult>;
+export function rewrite(body: RewriteRequest & { model: "base" }): Promise<BaseRewriteResult>;
+export function rewrite(body: RewriteRequest): Promise<TuturLmRewriteResult | BaseRewriteResult> {
+  return post("/rewrite", body);
+}
+
+export function write(body: { brief: string; seed: number }): Promise<WriteResult> {
+  return post("/write", body);
 }
 
 const BADGE_ID: Record<string, string> = {
