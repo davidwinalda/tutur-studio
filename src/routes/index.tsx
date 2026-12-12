@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { rewrite, translateBadge, warmUp, write, type Guard, type ModelAnswer } from "@/lib/api";
+import { rewriteStream, translateBadge, warmUp, writeStream, type Guard, type ModelAnswer, type StreamOutcome } from "@/lib/api";
 import { EXAMPLES, WRITE_EXAMPLES } from "@/lib/examples";
 import { LINKS } from "@/lib/links";
 import { cn } from "@/lib/utils";
@@ -28,12 +28,15 @@ export const Route = createFileRoute("/")({
 
 type Status = "warming" | "ready" | "down";
 type Mode = "rewrite" | "write";
-type CardState = { answer: ModelAnswer | null; loading: boolean; error: string | null };
+type CardState = { answer: ModelAnswer | null; loading: boolean; error: string | null; partial: string };
 
 const MAX_TEXT = 2000;
 const MAX_BRIEF = 500;
-const IDLE_CARD: CardState = { answer: null, loading: false, error: null };
-const LOADING_CARD: CardState = { answer: null, loading: true, error: null };
+const IDLE_CARD: CardState = { answer: null, loading: false, error: null, partial: "" };
+const LOADING_CARD: CardState = { answer: null, loading: true, error: null, partial: "" };
+const doneCard = (answer: ModelAnswer): CardState => ({ answer, loading: false, error: null, partial: "" });
+const errorCard = (e: unknown): CardState => ({ answer: null, loading: false, error: requestError(e), partial: "" });
+const blockedAsGuard = (safety: string[]): Guard => ({ safety, style: [], checked: 0 });
 const requestError = (e: unknown) =>
   e instanceof Error ? e.message : "Gagal menghubungi model. Coba lagi sebentar lagi.";
 
@@ -106,6 +109,14 @@ function ResultCard({ title, state, highlight }: { title: string; state: CardSta
             <GuardBadges guard={answer.guard} />
           </div>
         </>
+      ) : state.loading && state.partial ? (
+        <>
+          <div className="whitespace-pre-wrap break-words font-serif text-[1.05rem] leading-relaxed">
+            {state.partial}
+            <span aria-hidden className="ml-0.5 inline-block h-[1.1em] w-[2px] translate-y-[0.2em] animate-pulse bg-foreground" />
+          </div>
+          <p className="mt-4 text-xs tabular-nums text-muted-foreground">{elapsed} detik</p>
+        </>
       ) : state.loading ? (
         <>
           <div className="space-y-2.5">
@@ -173,71 +184,85 @@ export function Index() {
     setDraftGuard(null);
     setBlockedGuard(null);
 
+    const live = (set: (fn: (c: CardState) => CardState) => void) => (t: string) => {
+      if (runId.current !== currentRun) return;
+      set((c) => ({ ...c, partial: c.partial + t }));
+    };
+    const stopBlocked = (out: StreamOutcome & { blocked: true }) => {
+      setBlockedGuard(blockedAsGuard(out.safety));
+      setLeftCard(IDLE_CARD);
+      setRightCard(IDLE_CARD);
+    };
+
     if (currentMode === "rewrite") {
       setLeftCard(LOADING_CARD);
       setRightCard(LOADING_CARD);
 
       try {
-        const result = await rewrite({ text: currentText, brief: currentBrief, seed, model: "tuturlm" });
+        const out = await rewriteStream(
+          { text: currentText, brief: currentBrief, seed, model: "tuturlm" },
+          {
+            onToken: live(setRightCard),
+            onDraftGuard: (g) => {
+              if (runId.current === currentRun) setDraftGuard(g);
+            },
+          },
+        );
         if (runId.current !== currentRun) return;
-        if (result.blocked) {
-          setBlockedGuard(result.draft_guard);
-          setLeftCard(IDLE_CARD);
-          setRightCard(IDLE_CARD);
-          return;
-        }
-        setDraftGuard(result.draft_guard);
-        setRightCard({ answer: result.tuturlm, loading: false, error: null });
+        if (out.blocked) return stopBlocked(out);
+        setRightCard(doneCard(out.answer));
       } catch (e) {
         if (runId.current !== currentRun) return;
-        setRightCard({ answer: null, loading: false, error: requestError(e) });
+        setRightCard(errorCard(e));
       }
 
       try {
-        const result = await rewrite({ text: currentText, brief: currentBrief, seed, model: "base" });
+        const out = await rewriteStream(
+          { text: currentText, brief: currentBrief, seed, model: "base" },
+          { onToken: live(setLeftCard) },
+        );
         if (runId.current !== currentRun) return;
-        setLeftCard({ answer: result.base, loading: false, error: null });
+        if (out.blocked) return stopBlocked(out);
+        setLeftCard(doneCard(out.answer));
       } catch (e) {
         if (runId.current !== currentRun) return;
-        setLeftCard({ answer: null, loading: false, error: requestError(e) });
+        setLeftCard(errorCard(e));
       }
       return;
     }
 
     setLeftCard(LOADING_CARD);
     setRightCard(IDLE_CARD);
-    let draft: ModelAnswer | null = null;
+    let draft: ModelAnswer;
 
     try {
-      const result = await write({ brief: currentBrief, seed });
+      const out = await writeStream({ brief: currentBrief, seed }, { onToken: live(setLeftCard) });
       if (runId.current !== currentRun) return;
-      if (result.blocked) {
-        setBlockedGuard(result.draft_guard);
-        setLeftCard(IDLE_CARD);
-        setRightCard(IDLE_CARD);
-        return;
-      }
-      draft = result.draft;
-      setLeftCard({ answer: result.draft, loading: false, error: null });
+      if (out.blocked) return stopBlocked(out);
+      draft = out.answer;
+      setLeftCard(doneCard(out.answer));
       setRightCard(LOADING_CARD);
     } catch (e) {
       if (runId.current !== currentRun) return;
-      setLeftCard({ answer: null, loading: false, error: requestError(e) });
+      setLeftCard(errorCard(e));
       return;
     }
 
     try {
-      const result = await rewrite({ text: draft.text, brief: currentBrief, seed, model: "tuturlm" });
+      const out = await rewriteStream(
+        { text: draft.text, brief: currentBrief, seed, model: "tuturlm" },
+        { onToken: live(setRightCard) },
+      );
       if (runId.current !== currentRun) return;
-      if (result.blocked) {
-        setBlockedGuard(result.draft_guard);
+      if (out.blocked) {
+        setBlockedGuard(blockedAsGuard(out.safety));
         setRightCard(IDLE_CARD);
         return;
       }
-      setRightCard({ answer: result.tuturlm, loading: false, error: null });
+      setRightCard(doneCard(out.answer));
     } catch (e) {
       if (runId.current !== currentRun) return;
-      setRightCard({ answer: null, loading: false, error: requestError(e) });
+      setRightCard(errorCard(e));
     }
   };
 
@@ -367,10 +392,8 @@ export function Index() {
             {busy && (
               <p className="mb-4 text-sm text-muted-foreground">
                 {mode === "write"
-                  ? leftCard.loading
-                    ? "Qwen sedang menulis draf… biasanya 20–50 detik."
-                    : "TuturLM sedang merapikan draf…"
-                  : "TuturLM biasanya selesai dalam 5–15 detik, base menyusul."}
+                  ? "Qwen menulis satu draf (±10 detik), lalu TuturLM merapikannya."
+                  : "TuturLM mulai menulis dalam 1–2 detik."}
               </p>
             )}
             {mode === "rewrite" && draftGuard && (
@@ -422,7 +445,7 @@ export function Index() {
 function StatusPill({ status, onRetry }: { status: Status; onRetry: () => void }) {
   if (status === "warming")
     return (
-      <Pill className="gap-1.5 bg-warning text-warning-foreground"><Loader2 className="size-3 animate-spin" />Membangunkan model…</Pill>
+      <Pill className="gap-1.5 bg-warning text-warning-foreground"><Loader2 className="size-3 animate-spin" />Membangunkan model… (±2 menit, hanya pertama kali)</Pill>
     );
   if (status === "ready")
     return <Pill className="gap-1.5 bg-success text-success-foreground"><span className="size-1.5 rounded-full bg-current" />Siap</Pill>;
