@@ -49,7 +49,7 @@ describe("Tutur Studio streaming flows", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Rapikan" }));
     expect(rewriteMock).toHaveBeenCalledTimes(1);
-    expect(rewriteMock.mock.calls[0][0]).toEqual({ text: "Draf yang kaku.", brief: "", seed: 7, model: "tuturlm" });
+    expect(rewriteMock.mock.calls[0]?.[0]).toEqual({ text: "Draf yang kaku.", brief: "", seed: 7, model: "tuturlm" });
 
     act(() => {
       handlers!.onToken("Hasil ");
@@ -64,7 +64,7 @@ describe("Tutur Studio streaming flows", () => {
     });
     expect(await screen.findByText("Hasil TuturLM.")).toBeInTheDocument();
     expect(rewriteMock).toHaveBeenCalledTimes(2);
-    expect(rewriteMock.mock.calls[1][0]).toEqual({ text: "Draf yang kaku.", brief: "", seed: 7, model: "base" });
+    expect(rewriteMock.mock.calls[1]?.[0]).toEqual({ text: "Draf yang kaku.", brief: "", seed: 7, model: "base" });
 
     await act(async () => {
       base.resolve(done("Hasil base."));
@@ -101,8 +101,8 @@ describe("Tutur Studio streaming flows", () => {
 
     expect(await screen.findByText("Draf dari base.")).toBeInTheDocument();
     expect(await screen.findByText("Draf yang sudah natural.")).toBeInTheDocument();
-    expect(writeMock.mock.calls[0][0]).toEqual({ brief: expectedBrief, seed: 7 });
-    expect(rewriteMock.mock.calls[0][0]).toEqual({ text: "Draf dari base.", brief: expectedBrief, seed: 7, model: "tuturlm" });
+    expect(writeMock.mock.calls[0]?.[0]).toEqual({ brief: expectedBrief, seed: 7 });
+    expect(rewriteMock.mock.calls[0]?.[0]).toEqual({ text: "Draf dari base.", brief: expectedBrief, seed: 7, model: "tuturlm" });
     expect(screen.queryByText("Draf asli menurut White Circle")).not.toBeInTheDocument();
   });
 });
