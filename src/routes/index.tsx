@@ -638,7 +638,7 @@ export function Index() {
           <p className="mt-4 text-xs text-muted-foreground">{t.privacy}</p>
         </section>
 
-        <HowItWorks key={userId ?? "signed-out"} defaultOpen={!session} language={language} t={t} />
+        <HowItWorks key={userId ?? "signed-out"} defaultOpen={!session} language={language} mode={mode} t={t} />
 
         {blockedGuard && (
           <Alert variant="destructive" className="mt-8 rounded-xl border-destructive/40 bg-destructive/10">

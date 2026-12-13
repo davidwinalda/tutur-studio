@@ -9,3 +9,5 @@
 - [x] Update flow tests and verify both languages in the browser.
 - [x] Build the bilingual four-step explainer, static examples, and benchmark cards.
 - [x] Add fact-highlight and example-switching tests, then verify both languages and signed-in/out states.
+- [x] Make the static explainer follow rewrite/write mode with mode-specific steps and example panels.
+- [x] Add full briefs and test mode-specific steps, tab labels, and brief content.

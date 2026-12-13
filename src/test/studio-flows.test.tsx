@@ -252,6 +252,34 @@ describe("Tutur Studio authenticated streaming flows", () => {
     expect(await screen.findByText("Lihat contoh nyata")).toBeInTheDocument();
   });
 
+  it("switches explainer steps and example tabs with the mode and shows each full brief", async () => {
+    mockSession(null);
+    render(<AuthProvider><Index /></AuthProvider>);
+    expect(await screen.findByText("Lihat contoh nyata")).toBeInTheDocument();
+
+    expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(4);
+    expect(screen.getByRole("tab", { name: "Draf AI" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Qwen base" })).toBeInTheDocument();
+
+    const writeTab = screen.getByRole("tab", { name: "Tulis dari nol" });
+    fireEvent.mouseDown(writeTab, { button: 0, ctrlKey: false });
+    fireEvent.click(writeTab);
+
+    expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(5);
+    expect(screen.getByRole("heading", { name: "Tulis kebutuhan" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Kebutuhan" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Draf Qwen" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "TuturLM" })).toHaveAttribute("data-state", "active");
+
+    for (const example of SHOWCASE) {
+      fireEvent.click(screen.getByRole("radio", { name: example.label.id }));
+      const briefTab = screen.getByRole("tab", { name: "Kebutuhan" });
+      fireEvent.mouseDown(briefTab, { button: 0, ctrlKey: false });
+      fireEvent.click(briefTab);
+      expect(screen.getByRole("tabpanel")).toHaveTextContent(example.fullBrief);
+    }
+  });
+
   it("highlights every fact in both examples and switches the brief", async () => {
     mockSession(null);
     render(<AuthProvider><Index /></AuthProvider>);

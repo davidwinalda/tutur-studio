@@ -7,6 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { InterfaceCopy, Language } from "@/lib/i18n";
 import { SHOWCASE } from "@/lib/showcase";
+import { cn } from "@/lib/utils";
 
 function HighlightedFacts({ text, facts }: { text: string; facts: readonly string[] }) {
   if (facts.length === 0) return text;
@@ -27,13 +28,16 @@ function HighlightedFacts({ text, facts }: { text: string; facts: readonly strin
   );
 }
 
-export function HowItWorks({ defaultOpen, language, t }: {
+export function HowItWorks({ defaultOpen, language, mode, t }: {
   defaultOpen: boolean;
   language: Language;
+  mode: "rewrite" | "write";
   t: InterfaceCopy;
 }) {
   const [exampleId, setExampleId] = useState<string>(SHOWCASE[0].id);
   const example = SHOWCASE.find((item) => item.id === exampleId) ?? SHOWCASE[0];
+  const steps = mode === "rewrite" ? t.howItWorksSteps : t.writeHowItWorksSteps;
+  const exampleTabs = mode === "rewrite" ? t.exampleTabs : t.writeExampleTabs;
 
   return (
     <Collapsible defaultOpen={defaultOpen} className="mt-4">
@@ -42,8 +46,13 @@ export function HowItWorks({ defaultOpen, language, t }: {
         <ChevronDown className="size-4 transition-transform group-data-[state=open]:rotate-180" />
       </CollapsibleTrigger>
       <CollapsibleContent className="pt-6">
-        <div className="grid grid-cols-1 items-stretch gap-2 lg:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr]">
-          {t.howItWorksSteps.map((step, index) => (
+        <div className={cn(
+          "grid grid-cols-1 items-stretch gap-2",
+          mode === "rewrite"
+            ? "lg:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr]"
+            : "lg:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr_auto_1fr]",
+        )}>
+          {steps.map((step, index) => (
             <Fragment key={step.title}>
               <Card className="shadow-none">
                 <CardContent className="p-4">
@@ -52,7 +61,7 @@ export function HowItWorks({ defaultOpen, language, t }: {
                   <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{step.description}</p>
                 </CardContent>
               </Card>
-              {index < t.howItWorksSteps.length - 1 && (
+              {index < steps.length - 1 && (
                 <ArrowRight aria-hidden="true" className="mx-auto size-4 rotate-90 self-center text-muted-foreground/50 lg:rotate-0" />
               )}
             </Fragment>
@@ -84,24 +93,34 @@ export function HowItWorks({ defaultOpen, language, t }: {
             <span className="font-medium">{t.exampleBrief}</span>{" "}
             <span className="text-muted-foreground">{example.brief}</span>
           </p>
-          <Tabs key={example.id} defaultValue="tuturlm" className="mt-4">
+          <Tabs key={`${example.id}-${mode}`} defaultValue="tuturlm" className="mt-4">
             <TabsList className="grid w-full grid-cols-3 sm:w-auto">
-              <TabsTrigger value="draft">{t.exampleTabs.draft}</TabsTrigger>
-              <TabsTrigger value="base">{t.exampleTabs.base}</TabsTrigger>
-              <TabsTrigger value="tuturlm">TuturLM</TabsTrigger>
+              <TabsTrigger value="draft">{exampleTabs.draft}</TabsTrigger>
+              <TabsTrigger value="base">{exampleTabs.base}</TabsTrigger>
+              <TabsTrigger value="tuturlm">{exampleTabs.tuturlm}</TabsTrigger>
             </TabsList>
             <TabsContent value="draft">
               <Card className="max-h-96 overflow-y-auto p-4 shadow-none">
-                <p className="whitespace-pre-wrap break-words font-serif text-base leading-7">{example.draft}</p>
+                <p className="whitespace-pre-wrap break-words font-serif text-base leading-7">
+                  {mode === "write" ? (
+                    <HighlightedFacts text={example.fullBrief} facts={example.facts} />
+                  ) : example.draft}
+                </p>
               </Card>
-              <p className="mt-3 text-xs text-muted-foreground">{t.draftExampleNote}</p>
+              {mode === "rewrite" && <p className="mt-3 text-xs text-muted-foreground">{t.draftExampleNote}</p>}
             </TabsContent>
             <TabsContent value="base">
               <Card className="max-h-96 overflow-y-auto p-4 shadow-none">
-                <p className="whitespace-pre-wrap break-words font-serif text-base leading-7">{example.base}</p>
+                <p className="whitespace-pre-wrap break-words font-serif text-base leading-7">
+                  {mode === "write" ? example.draft : example.base}
+                </p>
               </Card>
-              <p className="mt-3 text-xs text-muted-foreground">{t.baseExampleNote}</p>
-              <p className="mt-1 text-xs tabular-nums text-muted-foreground">{example.seconds.base.toFixed(1)} s</p>
+              <p className="mt-3 text-xs text-muted-foreground">
+                {mode === "write" ? t.writeDraftExampleNote : t.baseExampleNote}
+              </p>
+              {mode === "rewrite" && (
+                <p className="mt-1 text-xs tabular-nums text-muted-foreground">{example.seconds.base.toFixed(1)} s</p>
+              )}
             </TabsContent>
             <TabsContent value="tuturlm">
               <Card className="max-h-96 overflow-y-auto border-primary/40 p-4 shadow-none">
@@ -115,6 +134,7 @@ export function HowItWorks({ defaultOpen, language, t }: {
               </div>
             </TabsContent>
           </Tabs>
+          {mode === "write" && <p className="mt-4 text-xs leading-relaxed text-muted-foreground">{t.writeModeExampleNote}</p>}
         </section>
 
         <section className="mt-10" aria-labelledby="showcase-results-title">
