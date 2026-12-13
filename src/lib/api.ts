@@ -1,4 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
+import type { BackendMessage } from "@/lib/i18n";
+
+export type { BackendMessage } from "@/lib/i18n";
 
 export const API_BASE = "https://davidwinalda94--tutur-studio-gate.us-east.modal.run";
 
@@ -15,13 +18,13 @@ export type Quota = { used: number; limit: number };
 export type Me = {
   quota: { rapikan: Quota; tulis: Quota };
   open: boolean;
-  reason: string | null;
+  reason: BackendMessage | null;
   gpu: "awake" | "asleep";
 };
 export type Health = {
   ok: boolean;
   open: boolean;
-  reason: string | null;
+  reason: BackendMessage | null;
   gpu: "awake" | "asleep";
 };
 export type WarmResult = { gpu: "awake" | "waking" };
@@ -35,16 +38,26 @@ type RewriteRequest = {
 };
 
 const TIMEOUT_MS = 180_000;
-const NET_ERROR = "Gagal menghubungi model. Coba lagi sebentar lagi.";
+const NET_ERROR: BackendMessage = {
+  id: "Gagal menghubungi model. Coba lagi sebentar lagi.",
+  en: "Could not reach the model. Please try again shortly.",
+};
+const MAX_TEXT_ERROR: BackendMessage = { id: "Maksimal 2000 karakter.", en: "Maximum 2,000 characters." };
+const RATE_LIMIT_ERROR: BackendMessage = {
+  id: "Terlalu banyak permintaan. Coba lagi sebentar lagi.",
+  en: "Too many requests. Please try again shortly.",
+};
 export const SESSION_EXPIRED = "Sesi login habis. Masuk lagi dengan Google.";
 
 export class ApiError extends Error {
   status: number;
+  backendMessage: BackendMessage;
 
-  constructor(message: string, status: number) {
-    super(message);
+  constructor(message: BackendMessage, status: number) {
+    super(typeof message === "string" ? message : message.en);
     this.name = "ApiError";
     this.status = status;
+    this.backendMessage = message;
   }
 }
 
@@ -73,14 +86,18 @@ async function authHeaders(json = false): Promise<Record<string, string>> {
 
 async function responseError(response: Response): Promise<ApiError> {
   const body = (await response.json().catch(() => ({}))) as { detail?: unknown };
-  const detail = typeof body.detail === "string" ? body.detail : null;
+  const detail = typeof body.detail === "string" || (
+    typeof body.detail === "object" && body.detail !== null &&
+    typeof (body.detail as { id?: unknown }).id === "string" &&
+    typeof (body.detail as { en?: unknown }).en === "string"
+  ) ? body.detail as BackendMessage : null;
   if (response.status === 401) {
     await supabase.auth.signOut().catch(() => {});
     return new ApiError(SESSION_EXPIRED, 401);
   }
-  if (response.status === 413) return new ApiError("Maksimal 2000 karakter.", 413);
+  if (response.status === 413) return new ApiError(MAX_TEXT_ERROR, 413);
   if (response.status === 429) {
-    return new ApiError(detail ?? "Terlalu banyak permintaan. Coba lagi sebentar lagi.", 429);
+    return new ApiError(detail ?? RATE_LIMIT_ERROR, 429);
   }
   if (response.status === 503) return new ApiError(detail ?? NET_ERROR, 503);
   return new ApiError(detail ?? NET_ERROR, response.status);
@@ -168,7 +185,7 @@ export type StreamEvent =
   | { type: "draft_guard"; guard: Guard }
   | { type: "blocked"; safety: string[] }
   | { type: "token"; text: string }
-  | { type: "error"; message: string }
+  | { type: "error"; message: BackendMessage }
   | { type: "done"; text: string; seconds: number; guard: Guard };
 export type StreamOutcome = { blocked: true; safety: string[] } | { blocked: false; answer: ModelAnswer };
 export type StreamHandlers = { onToken: (text: string) => void; onDraftGuard?: (guard: Guard) => void };

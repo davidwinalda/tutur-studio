@@ -19,12 +19,14 @@ import {
   translateBadge,
   warmModel,
   writeStream,
+  type BackendMessage,
   type Guard,
   type Me,
   type ModelAnswer,
   type StreamOutcome,
 } from "@/lib/api";
 import { EXAMPLES, WRITE_EXAMPLES } from "@/lib/examples";
+import { COPY, localizeMessage, type InterfaceCopy, type Language } from "@/lib/i18n";
 import { LINKS } from "@/lib/links";
 import { cn } from "@/lib/utils";
 
@@ -44,7 +46,7 @@ export const Route = createFileRoute("/")({
 
 type Status = "idle" | "warming" | "ready" | "down";
 type Mode = "rewrite" | "write";
-type CardState = { answer: ModelAnswer | null; loading: boolean; error: string | null; partial: string };
+type CardState = { answer: ModelAnswer | null; loading: boolean; error: BackendMessage | null; partial: string };
 type Availability = Pick<Me, "open" | "reason" | "gpu">;
 
 const MAX_TEXT = 2000;
@@ -54,14 +56,19 @@ const LOADING_CARD: CardState = { answer: null, loading: true, error: null, part
 const doneCard = (answer: ModelAnswer): CardState => ({ answer, loading: false, error: null, partial: "" });
 const errorCard = (e: unknown): CardState => ({ answer: null, loading: false, error: requestError(e), partial: "" });
 const blockedAsGuard = (safety: string[]): Guard => ({ safety, style: [], checked: 0 });
-const requestError = (e: unknown) =>
-  e instanceof Error ? e.message : "Gagal menghubungi model. Coba lagi sebentar lagi.";
+const requestError = (e: unknown): BackendMessage => {
+  if (e instanceof ApiError && e.status === 401) {
+    return { id: SESSION_EXPIRED, en: COPY.en.sessionExpired };
+  }
+  if (e instanceof ApiError) return e.backendMessage;
+  return e instanceof Error ? e.message : { id: COPY.id.networkError, en: COPY.en.networkError };
+};
 
-function GuardBadges({ guard }: { guard: Guard }) {
+function GuardBadges({ guard, language, t }: { guard: Guard; language: Language; t: InterfaceCopy }) {
   if ("error" in guard)
-    return <Pill className="bg-muted text-muted-foreground">White Circle tidak tersedia</Pill>;
-  const names = Array.from(new Set(guard.style.map(translateBadge)));
-  if (names.length === 0) return <Pill className="bg-success text-success-foreground">Tidak ada catatan gaya</Pill>;
+    return <Pill className="bg-muted text-muted-foreground">{t.guardUnavailable}</Pill>;
+  const names = Array.from(new Set(guard.style.map((name) => language === "id" ? translateBadge(name) : name)));
+  if (names.length === 0) return <Pill className="bg-success text-success-foreground">{t.noStyleNotes}</Pill>;
   return (
     <>
       {names.map((n) => (
@@ -75,7 +82,13 @@ function Pill({ children, className }: { children: ReactNode; className: string 
   return <span className={cn("inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium", className)}>{children}</span>;
 }
 
-function ResultCard({ title, state, highlight }: { title: string; state: CardState; highlight?: boolean }) {
+function ResultCard({ title, state, highlight, language, t }: {
+  title: string;
+  state: CardState;
+  highlight?: boolean;
+  language: Language;
+  t: InterfaceCopy;
+}) {
   const [copied, setCopied] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const { answer } = state;
@@ -101,7 +114,7 @@ function ResultCard({ title, state, highlight }: { title: string; state: CardSta
           <Button
             variant="ghost"
             size="sm"
-            aria-label={`Salin jawaban ${title}`}
+            aria-label={`${t.copyAnswer} ${title}`}
             onClick={() => {
               void navigator.clipboard.writeText(answer.text);
               setCopied(true);
@@ -109,21 +122,21 @@ function ResultCard({ title, state, highlight }: { title: string; state: CardSta
             }}
           >
             {copied ? <Check /> : <Copy />}
-            {copied ? "Tersalin" : "Salin"}
+            {copied ? t.copied : t.copy}
           </Button>
         )}
       </div>
       {state.error ? (
         <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
-          {state.error}
+          {localizeMessage(state.error, language)}
         </div>
       ) : answer ? (
         <>
           <div className="whitespace-pre-wrap break-words font-serif text-[1.05rem] leading-relaxed">{answer.text}</div>
-          <p className="mt-4 text-xs text-muted-foreground">{answer.seconds.toFixed(1)} detik</p>
+          <p className="mt-4 text-xs text-muted-foreground">{answer.seconds.toFixed(1)} {t.seconds}</p>
           <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t pt-3">
             <span className="mr-1 text-xs text-muted-foreground">White Circle</span>
-            <GuardBadges guard={answer.guard} />
+            <GuardBadges guard={answer.guard} language={language} t={t} />
           </div>
         </>
       ) : state.loading && state.partial ? (
@@ -132,7 +145,7 @@ function ResultCard({ title, state, highlight }: { title: string; state: CardSta
             {state.partial}
             <span aria-hidden className="ml-0.5 inline-block h-[1.1em] w-[2px] translate-y-[0.2em] animate-pulse bg-foreground" />
           </div>
-          <p className="mt-4 text-xs tabular-nums text-muted-foreground">{elapsed} detik</p>
+          <p className="mt-4 text-xs tabular-nums text-muted-foreground">{elapsed} {t.seconds}</p>
         </>
       ) : state.loading ? (
         <>
@@ -141,10 +154,10 @@ function ResultCard({ title, state, highlight }: { title: string; state: CardSta
               <Skeleton key={i} className="h-4" style={{ width: `${w}%` }} />
             ))}
           </div>
-          <p className="mt-4 text-xs tabular-nums text-muted-foreground">{elapsed} detik</p>
+          <p className="mt-4 text-xs tabular-nums text-muted-foreground">{elapsed} {t.seconds}</p>
         </>
       ) : (
-        <p className="text-sm text-muted-foreground">Menunggu langkah sebelumnya.</p>
+        <p className="text-sm text-muted-foreground">{t.waiting}</p>
       )}
     </section>
   );
@@ -164,6 +177,8 @@ function GoogleLogo() {
 export function Index() {
   const { session, loading: authLoading, signOut } = useAuth();
   const userId = session?.user.id ?? null;
+  const [language, setLanguage] = useState<Language>("en");
+  const t = COPY[language];
   const [status, setStatus] = useState<Status>("idle");
   const [mode, setMode] = useState<Mode>("rewrite");
   const [brief, setBrief] = useState("");
@@ -176,8 +191,8 @@ export function Index() {
   const [dark, setDark] = useState(false);
   const [me, setMe] = useState<Me | null>(null);
   const [availability, setAvailability] = useState<Availability | null>(null);
-  const [authError, setAuthError] = useState<string | null>(null);
-  const [serviceError, setServiceError] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<BackendMessage | null>(null);
+  const [serviceError, setServiceError] = useState<BackendMessage | null>(null);
   const [signingIn, setSigningIn] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
   const runId = useRef(0);
@@ -195,6 +210,21 @@ export function Index() {
   }, [dark]);
 
   useEffect(() => {
+    const saved = window.localStorage.getItem("tutur-language");
+    setLanguage(saved === "en" || saved === "id" ? saved : navigator.language.toLowerCase().startsWith("id") ? "id" : "en");
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+
+  const switchLanguage = () => {
+    const next = language === "id" ? "en" : "id";
+    setLanguage(next);
+    window.localStorage.setItem("tutur-language", next);
+  };
+
+  useEffect(() => {
     let active = true;
     let poll: number | undefined;
     runId.current += 1;
@@ -210,8 +240,8 @@ export function Index() {
     };
     const valid = () => active;
     const showError = (error: unknown) => {
-      if (error instanceof ApiError && error.status === 401) setAuthError(SESSION_EXPIRED);
-      if (error instanceof ApiError && error.status === 503) setServiceError(error.message);
+      if (error instanceof ApiError && error.status === 401) setAuthError(requestError(error));
+      if (error instanceof ApiError && error.status === 503) setServiceError(error.backendMessage);
     };
     const applyAvailability = (next: Availability) => {
       setAvailability(next);
@@ -302,8 +332,8 @@ export function Index() {
       setAvailability(current);
       if (current.open) setServiceError(null);
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) setAuthError(SESSION_EXPIRED);
-      if (error instanceof ApiError && error.status === 503) setServiceError(error.message);
+      if (error instanceof ApiError && error.status === 401) setAuthError(requestError(error));
+      if (error instanceof ApiError && error.status === 503) setServiceError(error.backendMessage);
     }
   };
 
@@ -335,8 +365,8 @@ export function Index() {
       setRightCard(IDLE_CARD);
     };
     const showSubmitError = (error: unknown) => {
-      if (error instanceof ApiError && error.status === 401) setAuthError(SESSION_EXPIRED);
-      if (error instanceof ApiError && error.status === 503) setServiceError(error.message);
+      if (error instanceof ApiError && error.status === 401) setAuthError(requestError(error));
+      if (error instanceof ApiError && error.status === 503) setServiceError(error.backendMessage);
     };
 
     try {
@@ -451,7 +481,7 @@ export function Index() {
   const quota = me?.quota[mode === "rewrite" ? "rapikan" : "tulis"];
   const remaining = quota ? Math.max(0, quota.limit - quota.used) : null;
   const unavailableReason = serviceError ?? (availability && !availability.open
-    ? availability.reason ?? "Tutur Studio sedang tidak tersedia."
+    ? availability.reason ?? t.unavailable
     : null);
   const hasInput = mode === "rewrite" ? text.trim().length > 0 : brief.trim().length > 0;
   const canSubmit = Boolean(session) && !busy && hasInput && remaining !== 0 && !unavailableReason;
@@ -472,12 +502,11 @@ export function Index() {
             <h1 className="text-3xl font-semibold tracking-tight">
               tutur<span className="text-primary">.</span> <span className="font-normal text-muted-foreground">Studio</span>
             </h1>
-            <p className="mt-2 max-w-2xl text-muted-foreground">
-              Tempel draf yang kerasa kayak tulisan AI. TuturLM merapikannya jadi bahasa Indonesia yang natural, tanpa mengubah fakta.
-            </p>
+            <p className="mt-2 max-w-2xl text-muted-foreground">{t.intro}</p>
+            {language === "en" && <p className="mt-2 max-w-2xl text-xs text-muted-foreground">{t.indonesianNote}</p>}
           </div>
           <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 self-end sm:self-auto">
-            <StatusPill status={status} onRetry={() => setRetryNonce((value) => value + 1)} />
+            <StatusPill status={status} onRetry={() => setRetryNonce((value) => value + 1)} t={t} />
             {session && (
               <div className="flex items-center gap-2">
                 {avatarUrl ? (
@@ -488,10 +517,21 @@ export function Index() {
                 ) : (
                   <span className="max-w-40 truncate text-xs text-muted-foreground">{session.user.email}</span>
                 )}
-                <Button variant="link" size="sm" className="h-auto px-1" onClick={() => void handleSignOut()}>Keluar</Button>
+                <Button variant="link" size="sm" className="h-auto px-1" onClick={() => void handleSignOut()}>{t.signOut}</Button>
               </div>
             )}
-            <Button variant="ghost" size="icon" aria-label="Ganti tema" onClick={() => setDark((value) => !value)}>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label="EN | ID"
+              className="px-2 font-mono text-xs"
+              onClick={switchLanguage}
+            >
+              <span className={language === "en" ? "text-foreground" : "text-muted-foreground"}>EN</span>
+              <span className="text-muted-foreground">|</span>
+              <span className={language === "id" ? "text-foreground" : "text-muted-foreground"}>ID</span>
+            </Button>
+            <Button variant="ghost" size="icon" aria-label={t.switchTheme} onClick={() => setDark((value) => !value)}>
               {dark ? <Sun /> : <Moon />}
             </Button>
           </div>
@@ -500,18 +540,16 @@ export function Index() {
         <section className="mt-8 rounded-xl border bg-card p-5 sm:p-6">
           <Tabs value={mode} onValueChange={(value) => switchMode(value as Mode)}>
             <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="rewrite">Rapikan draf</TabsTrigger>
-              <TabsTrigger value="write">Tulis dari nol</TabsTrigger>
+              <TabsTrigger value="rewrite">{t.rewriteTab}</TabsTrigger>
+              <TabsTrigger value="write">{t.writeTab}</TabsTrigger>
             </TabsList>
           </Tabs>
           <p className="mt-4 text-sm text-muted-foreground">
-            {mode === "rewrite"
-              ? "Punya draf dari ChatGPT, Claude, atau model lain? Tempel di sini."
-              : "Belum punya draf? Qwen3.5-4B (base) menulis draf pertama dari kebutuhanmu, lalu TuturLM merapikannya."}
+            {mode === "rewrite" ? t.rewriteHelper : t.writeHelper}
           </p>
 
           <div className="mt-5 space-y-2">
-            <Label htmlFor="brief">{mode === "rewrite" ? "Kebutuhan (opsional)" : "Kebutuhan"}</Label>
+            <Label htmlFor="brief">{mode === "rewrite" ? t.briefOptional : t.brief}</Label>
             <Textarea
               id="brief"
               rows={mode === "rewrite" ? 2 : 4}
@@ -519,14 +557,14 @@ export function Index() {
               required={mode === "write"}
               value={brief}
               onChange={(event) => setBrief(event.target.value.slice(0, MAX_BRIEF))}
-              placeholder="Misal: caption Instagram untuk pembukaan cabang baru, nada santai."
+              placeholder={t.briefPlaceholder}
             />
           </div>
 
           {mode === "rewrite" && (
             <div className="mt-5 space-y-2">
               <div className="flex items-baseline justify-between">
-                <Label htmlFor="text">Teks yang mau dirapikan</Label>
+                <Label htmlFor="text">{t.textToRewrite}</Label>
                 <span className="text-xs tabular-nums text-muted-foreground">{text.length} / {MAX_TEXT}</span>
               </div>
               <Textarea
@@ -540,8 +578,8 @@ export function Index() {
           )}
 
           <div className="mt-4 flex flex-wrap gap-2">
-            <span className="self-center text-xs text-muted-foreground">Contoh:</span>
-            {examples.map((example) => (
+            <span className="self-center text-xs text-muted-foreground">{t.examples}</span>
+            {examples.map((example, index) => (
               <button
                 key={example.label}
                 type="button"
@@ -551,14 +589,14 @@ export function Index() {
                 }}
                 className="rounded-full border px-3 py-1 text-xs transition-colors hover:border-primary hover:text-primary"
               >
-                {example.label}
+                {t.exampleLabels[mode][index] ?? example.label}
               </button>
             ))}
           </div>
 
           <div className="mt-6">
             {unavailableReason ? (
-              <div className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">{unavailableReason}</div>
+              <div className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">{localizeMessage(unavailableReason, language)}</div>
             ) : !session ? (
               <div>
                 <Button
@@ -570,53 +608,47 @@ export function Index() {
                     : { backgroundColor: "#FFFFFF", borderColor: "#747775", color: "#1F1F1F" }}
                 >
                   {signingIn ? <Loader2 className="animate-spin" /> : <GoogleLogo />}
-                  Masuk dengan Google untuk mencoba
+                  {t.signIn}
                 </Button>
-                <p className="mt-2 text-xs text-muted-foreground">Gratis, 10 percobaan Rapikan + 10 Tulis dari nol per hari.</p>
+                <p className="mt-2 text-xs text-muted-foreground">{t.signInNote}</p>
               </div>
             ) : (
               <div className="flex flex-wrap items-center gap-3">
                 <Button disabled={!canSubmit} onClick={() => void submit(7)}>
                   {busy && <Loader2 className="animate-spin" />}
-                  {mode === "rewrite" ? "Rapikan" : "Tulis & rapikan"}
+                  {mode === "rewrite" ? t.rewrite : t.write}
                 </Button>
                 {attempted && !busy && (
                   <Button variant="ghost" disabled={!canSubmit} onClick={() => void submit(1 + Math.floor(Math.random() * 1_000_000))}>
-                    Coba lagi (versi lain)
+                    {t.tryAgain}
                   </Button>
                 )}
                 {quota && (
-                  <span className="text-xs tabular-nums text-muted-foreground">Sisa hari ini: {remaining}/{quota.limit}</span>
+                  <span className="text-xs tabular-nums text-muted-foreground">{t.leftToday}: {remaining}/{quota.limit}</span>
                 )}
               </div>
             )}
-            {authError && <p role="alert" className="mt-3 text-sm text-destructive">{authError}</p>}
+            {authError && <p role="alert" className="mt-3 text-sm text-destructive">{localizeMessage(authError, language)}</p>}
           </div>
 
-          <p className="mt-4 text-xs text-muted-foreground">
-            Teks yang kamu kirim dan jawaban model disimpan untuk memperbaiki TuturLM. Jangan masukkan data pribadi.
-          </p>
+          <p className="mt-4 text-xs text-muted-foreground">{t.privacy}</p>
         </section>
 
         <Collapsible className="mt-4">
           <CollapsibleTrigger className="group flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground">
-            Cara kerja
+            {t.howItWorks}
             <ChevronDown className="size-4 transition-transform group-data-[state=open]:rotate-180" />
           </CollapsibleTrigger>
           <CollapsibleContent>
             <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
-              <li>TuturLM = Qwen3.5-4B + LoRA, dilatih dengan Halo di GPU Modal pada 2.364 pasangan: draf kaku buatan AI dan versi yang ditulis seperti orang Indonesia.</li>
-              <li>Kedua model mendapat instruksi yang sama: rapikan teks supaya natural, pertahankan semua fakta.</li>
-              <li>White Circle memeriksa draf dan setiap jawaban: kebijakan keamanan (draf berbahaya ditahan) dan kebijakan gaya untuk ciri tulisan AI.</li>
-              <li>Mode Tulis dari nol: Qwen3.5-4B (base) menulis draf, TuturLM merapikannya. TuturLM sendiri tidak dilatih untuk menulis dari nol.</li>
-              <li>Masuk dengan Google dipakai hanya untuk membatasi percobaan per orang; kami tidak menyimpan email di server model.</li>
+              {t.howItWorksItems.map((item) => <li key={item}>{item}</li>)}
             </ul>
           </CollapsibleContent>
         </Collapsible>
 
         {blockedGuard && (
           <div role="alert" className="mt-8 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
-            Draf ini ditahan oleh White Circle karena: {"error" in blockedGuard ? "-" : blockedGuard.safety.join(", ")}. Tutur Studio tidak merapikan konten berbahaya.
+            {t.blocked} {"error" in blockedGuard ? "-" : blockedGuard.safety.join(", ")}. {t.blockedSuffix}
           </div>
         )}
 
@@ -624,36 +656,34 @@ export function Index() {
           <div className="mt-8">
             {busy && (
               <p className="mb-4 text-sm text-muted-foreground">
-                {mode === "write"
-                  ? "Qwen menulis satu draf (±10 detik), lalu TuturLM merapikannya."
-                  : "TuturLM mulai menulis dalam 1–2 detik."}
+                {mode === "write" ? t.writeLoading : t.rewriteLoading}
               </p>
             )}
             {mode === "rewrite" && draftGuard && (
               <div className="mb-4 flex flex-wrap items-center gap-1.5">
-                <span className="mr-1 text-sm text-muted-foreground">Draf asli menurut White Circle</span>
-                <GuardBadges guard={draftGuard} />
+                <span className="mr-1 text-sm text-muted-foreground">{t.originalDraft}</span>
+                <GuardBadges guard={draftGuard} language={language} t={t} />
               </div>
             )}
             <div className={cn("flex gap-5 md:grid md:grid-cols-2", mode === "rewrite" ? "flex-col-reverse" : "flex-col")}>
               <ResultCard
-                title={mode === "rewrite" ? "Qwen3.5-4B (base)" : "Draf dari Qwen3.5-4B (base)"}
+                title={mode === "rewrite" ? t.baseCard : t.draftCard}
                 state={leftCard}
+                language={language}
+                t={t}
               />
               <ResultCard
-                title={mode === "rewrite" ? "TuturLM" : "TuturLM (hasil rapian)"}
+                title={mode === "rewrite" ? "TuturLM" : t.rewrittenCard}
                 state={rightCard}
+                language={language}
+                t={t}
                 highlight
               />
             </div>
             {mode === "write" && (
-              <p className="mt-5 max-w-3xl text-xs leading-relaxed text-muted-foreground">
-                TuturLM tidak menulis dari nol: ia dilatih hanya untuk merapikan draf. Di mode ini, draf ditulis oleh model base yang sama, lalu dirapikan TuturLM.
-              </p>
+              <p className="mt-5 max-w-3xl text-xs leading-relaxed text-muted-foreground">{t.writeModeNote}</p>
             )}
-            <p className="mt-5 max-w-3xl text-xs leading-relaxed text-muted-foreground">
-              Hasil bisa berbeda tiap percobaan. Di TuturBench (276 soal, 3 seed), TuturLM menjaga semua fakta keras di sekitar 72% teks, jadi tetap cek ulang angka dan nama sebelum dipakai. Penilaian White Circle juga bisa berbeda antar percobaan. Di Studio ini kedua model memakai temperature 0.3 supaya salah kata lebih jarang; ujian TuturBench memakai 0.7.
-            </p>
+            <p className="mt-5 max-w-3xl text-xs leading-relaxed text-muted-foreground">{t.honesty}</p>
           </div>
         )}
 
@@ -668,27 +698,27 @@ export function Index() {
               );
             })}
           </div>
-          <p className="mt-3">Dilatih dengan Halo · Model di Modal · Pengecekan oleh White Circle · Dibuat untuk White Circle Halo Competition.</p>
+          <p className="mt-3">{t.footer}</p>
         </footer>
       </div>
     </div>
   );
 }
 
-function StatusPill({ status, onRetry }: { status: Status; onRetry: () => void }) {
+function StatusPill({ status, onRetry, t }: { status: Status; onRetry: () => void; t: InterfaceCopy }) {
   if (status === "idle") return null;
   if (status === "warming") {
     return (
-      <Pill className="gap-1.5 bg-warning text-warning-foreground"><Loader2 className="size-3 animate-spin" />Membangunkan model… (±2 menit, hanya pertama kali)</Pill>
+      <Pill className="gap-1.5 bg-warning text-warning-foreground"><Loader2 className="size-3 animate-spin" />{t.waking}</Pill>
     );
   }
   if (status === "ready") {
-    return <Pill className="gap-1.5 bg-success text-success-foreground"><span className="size-1.5 rounded-full bg-current" />Siap</Pill>;
+    return <Pill className="gap-1.5 bg-success text-success-foreground"><span className="size-1.5 rounded-full bg-current" />{t.ready}</Pill>;
   }
   return (
     <Pill className="gap-2 bg-destructive/10 text-destructive">
-      Model tidak bisa dihubungi
-      <button type="button" onClick={onRetry} className="underline underline-offset-2">Coba lagi</button>
+      {t.unreachable}
+      <button type="button" onClick={onRetry} className="underline underline-offset-2">{t.retry}</button>
     </Pill>
   );
 }

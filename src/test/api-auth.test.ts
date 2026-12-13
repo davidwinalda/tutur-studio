@@ -80,4 +80,21 @@ describe("model gateway authentication", () => {
 
     await expect(writeStream({ brief: "Caption kopi", seed: 7 }, { onToken: vi.fn() })).rejects.toThrow("Kuota habis.");
   });
+
+  it("preserves both language fields from backend error details", async () => {
+    const detail = { id: "Kuota harian habis.", en: "Daily limit reached." };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ detail }), { status: 429 })));
+
+    const error = await getMe().catch((value: unknown) => value);
+    expect(error).toMatchObject({ status: 429, backendMessage: detail });
+  });
+
+  it("preserves both language fields from stream error events", async () => {
+    const message = { id: "Model sibuk.", en: "The model is busy." };
+    const line = `${JSON.stringify({ type: "error", message })}\n`;
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(line, { status: 200 })));
+
+    const error = await writeStream({ brief: "Caption kopi", seed: 7 }, { onToken: vi.fn() }).catch((value: unknown) => value);
+    expect(error).toMatchObject({ backendMessage: message });
+  });
 });

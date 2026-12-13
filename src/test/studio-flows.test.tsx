@@ -91,6 +91,7 @@ async function readyToRewrite() {
 describe("Tutur Studio authenticated streaming flows", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.setItem("tutur-language", "id");
     getHealthMock.mockResolvedValue({ ok: true, open: true, reason: null, gpu: "awake" });
     getMeMock.mockResolvedValue(me);
     warmModelMock.mockResolvedValue({ gpu: "awake" });
@@ -192,6 +193,37 @@ describe("Tutur Studio authenticated streaming flows", () => {
 
     expect(screen.getByText("Sisa hari ini: 0/10")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Rapikan" })).toBeDisabled();
+  });
+
+  it("switches the submit button between Indonesian and English and remembers the choice", async () => {
+    await readyToRewrite();
+    const toggle = screen.getByRole("button", { name: "EN | ID" });
+
+    expect(screen.getByRole("button", { name: "Rapikan" })).toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(await screen.findByRole("button", { name: "Rewrite" })).toBeInTheDocument();
+    expect(window.localStorage.getItem("tutur-language")).toBe("en");
+    expect(document.documentElement.lang).toBe("en");
+
+    fireEvent.click(toggle);
+    expect(await screen.findByRole("button", { name: "Rapikan" })).toBeInTheDocument();
+    expect(window.localStorage.getItem("tutur-language")).toBe("id");
+    expect(document.documentElement.lang).toBe("id");
+  });
+
+  it("shows bilingual backend availability reasons in the selected language", async () => {
+    mockSession(null);
+    getHealthMock.mockResolvedValue({
+      ok: false,
+      open: false,
+      reason: { id: "Model sedang dirawat.", en: "The model is under maintenance." },
+      gpu: "asleep",
+    });
+    render(<AuthProvider><Index /></AuthProvider>);
+
+    expect(await screen.findByText("Model sedang dirawat.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "EN | ID" }));
+    expect(await screen.findByText("The model is under maintenance.")).toBeInTheDocument();
   });
 
   it("allows submission while the model is waking", async () => {
