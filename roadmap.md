@@ -7,3 +7,5 @@
 - [x] Add a persistent EN/ID interface language toggle and translate all page copy.
 - [x] Support bilingual backend errors, availability reasons, and stream error events.
 - [x] Update flow tests and verify both languages in the browser.
+- [ ] Build the bilingual four-step explainer, static examples, and benchmark cards.
+- [ ] Add fact-highlight and example-switching tests, then verify both languages and signed-in/out states.

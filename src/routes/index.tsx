@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown, Copy, Loader2, Moon, Sun } from "lucide-react";
+import { Check, Copy, Loader2, Moon, Sun } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -8,10 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAuth } from "@/components/auth-provider";
+import { HowItWorks } from "@/components/how-it-works";
 import { lovable } from "@/integrations/lovable";
 import {
   ApiError,
@@ -638,17 +638,7 @@ export function Index() {
           <p className="mt-4 text-xs text-muted-foreground">{t.privacy}</p>
         </section>
 
-        <Collapsible className="mt-4">
-          <CollapsibleTrigger className="group flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground">
-            {t.howItWorks}
-            <ChevronDown className="size-4 transition-transform group-data-[state=open]:rotate-180" />
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
-              {t.howItWorksItems.map((item) => <li key={item}>{item}</li>)}
-            </ul>
-          </CollapsibleContent>
-        </Collapsible>
+        <HowItWorks key={userId ?? "signed-out"} defaultOpen={!session} language={language} t={t} />
 
         {blockedGuard && (
           <Alert variant="destructive" className="mt-8 rounded-xl border-destructive/40 bg-destructive/10">

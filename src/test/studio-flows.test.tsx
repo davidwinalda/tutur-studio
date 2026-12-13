@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "@/components/auth-provider";
 import { supabase } from "@/integrations/supabase/client";
 import { Index } from "@/routes/index";
+import { SHOWCASE } from "@/lib/showcase";
 import {
   getHealth,
   getMe,
@@ -241,5 +242,27 @@ describe("Tutur Studio authenticated streaming flows", () => {
     expect(screen.getByText("Membangunkan model… (±2 menit, hanya pertama kali)")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Rapikan" }));
     expect(rewriteMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("highlights every fact in both examples and switches the brief", async () => {
+    mockSession(null);
+    render(<AuthProvider><Index /></AuthProvider>);
+    expect(await screen.findByText("Lihat contoh nyata")).toBeInTheDocument();
+
+    const expectFactsHighlighted = (facts: readonly string[]) => {
+      for (const fact of facts) {
+        expect(screen.getAllByText(fact, { selector: "mark" }).length).toBeGreaterThan(0);
+      }
+    };
+    expectFactsHighlighted(SHOWCASE[0].facts);
+
+    fireEvent.click(screen.getByRole("radio", { name: SHOWCASE[1].label.id }));
+    expect(await screen.findByText(SHOWCASE[1].brief)).toBeInTheDocument();
+    expect(screen.queryByText(SHOWCASE[0].brief)).not.toBeInTheDocument();
+    expectFactsHighlighted(SHOWCASE[1].facts);
+
+    fireEvent.click(screen.getByRole("radio", { name: SHOWCASE[1].label.id }));
+    expect(screen.getByRole("radio", { name: SHOWCASE[1].label.id })).toHaveAttribute("data-state", "on");
+    expect(screen.getByText(SHOWCASE[1].brief)).toBeInTheDocument();
   });
 });
