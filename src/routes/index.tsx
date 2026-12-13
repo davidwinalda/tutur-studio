@@ -364,6 +364,10 @@ export function Index() {
               </Button>
             )}
           </div>
+
+          <p className="mt-4 text-xs text-muted-foreground">
+            Teks yang kamu kirim dan jawaban model disimpan untuk memperbaiki TuturLM. Jangan masukkan data pribadi.
+          </p>
         </section>
 
         <Collapsible className="mt-4">
@@ -419,7 +423,7 @@ export function Index() {
               </p>
             )}
             <p className="mt-5 max-w-3xl text-xs leading-relaxed text-muted-foreground">
-              Hasil bisa berbeda tiap percobaan. Di TuturBench (276 soal, 3 seed), TuturLM menjaga semua fakta keras di sekitar 72% teks, jadi tetap cek ulang angka dan nama sebelum dipakai. Penilaian White Circle juga bisa berbeda antar percobaan.
+              Hasil bisa berbeda tiap percobaan. Di TuturBench (276 soal, 3 seed), TuturLM menjaga semua fakta keras di sekitar 72% teks, jadi tetap cek ulang angka dan nama sebelum dipakai. Penilaian White Circle juga bisa berbeda antar percobaan. Di Studio ini kedua model memakai temperature 0.3 supaya salah kata lebih jarang; ujian TuturBench memakai 0.7.
             </p>
           </div>
         )}
