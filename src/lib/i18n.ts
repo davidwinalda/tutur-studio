@@ -25,6 +25,8 @@ export const COPY = {
     switchTheme: "Switch theme",
     privacy: "The text you send and the model's answers are stored to improve TuturLM. Do not enter personal data.",
     howItWorks: "How it works",
+    stepLabel: "Step",
+    ourModel: "Our model",
     howItWorksSteps: [
       { title: "Paste an AI draft", description: "From ChatGPT, Claude, Gemini or any assistant." },
       { title: "Safety check", description: "White Circle blocks harmful drafts." },
@@ -117,6 +119,8 @@ export const COPY = {
     switchTheme: "Ganti tema",
     privacy: "Teks yang kamu kirim dan jawaban model disimpan untuk memperbaiki TuturLM. Jangan masukkan data pribadi.",
     howItWorks: "Cara kerja",
+    stepLabel: "Langkah",
+    ourModel: "Model kami",
     howItWorksSteps: [
       { title: "Tempel draf AI", description: "Dari ChatGPT, Claude, Gemini, atau asisten lain." },
       { title: "Cek keamanan", description: "White Circle menahan draf berbahaya." },

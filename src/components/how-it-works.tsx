@@ -1,5 +1,5 @@
 import { Fragment, useState } from "react";
-import { ArrowDown, ArrowRight, Bot, CheckCheck, ChevronDown, ClipboardPaste, Coffee, FileText, Mail, PenLine, ScanSearch, ShieldAlert, ShieldCheck, Sparkles, Trophy, UserCheck } from "lucide-react";
+import { ArrowRight, Bot, CheckCheck, ChevronDown, ClipboardPaste, Coffee, FileText, Mail, PenLine, ScanSearch, ShieldAlert, ShieldCheck, Sparkles, Trophy, UserCheck } from "lucide-react";
 import { GuardBadges } from "@/components/guard-badges";
 import type { ShowcaseExample } from "@/lib/showcase";
 import { Badge } from "@/components/ui/badge";
@@ -22,7 +22,7 @@ function HighlightedFacts({ text, facts }: { text: string; facts: readonly strin
   return (
     <>
       {parts.map((part, index) => factSet.has(part) ? (
-        <mark key={`${part}-${index}`} className="rounded bg-success/20 px-0.5 text-foreground">{part}</mark>
+        <mark key={`${part}-${index}`} className="rounded-sm bg-success/25 px-0.5 text-foreground underline decoration-success/60 decoration-2 underline-offset-4">{part}</mark>
       ) : (
         <Fragment key={`${part}-${index}`}>{part}</Fragment>
       ))}
@@ -68,35 +68,36 @@ export function HowItWorks({ defaultOpen, language, mode, t }: {
         <ChevronDown className="size-4 transition-transform group-data-[state=open]:rotate-180" />
       </CollapsibleTrigger>
       <CollapsibleContent className="pt-6">
-        <div className={cn(
-          "grid grid-cols-1 items-stretch gap-2",
-          mode === "rewrite"
-            ? "lg:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr]"
-            : "lg:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr_auto_1fr]",
-        )}>
-          {steps.map((step, index) => {
-            const StepIcon = stepIcons[index] ?? Sparkles;
-            return (
-            <Fragment key={step.title}>
-              <Card className="shadow-none">
-                <CardContent className="p-4">
-                  <div className="flex items-center gap-2">
-                    <span className="flex size-9 items-center justify-center rounded-full bg-primary/10 text-primary"><StepIcon aria-hidden="true" className="size-4" /></span>
-                    <Badge variant="secondary" className="size-6 rounded-full px-0 tabular-nums">{index + 1}</Badge>
+        <Card className="rounded-xl bg-card p-6 shadow-none">
+          <ol className={cn("grid grid-cols-1 gap-x-6", mode === "rewrite" ? "lg:grid-cols-4" : "lg:grid-cols-5")}>
+            {steps.map((step, index) => {
+              const StepIcon = stepIcons[index] ?? Sparkles;
+              const isTutur = index === (mode === "rewrite" ? 2 : 3);
+              const isWhiteCircle = index === 1 || index === steps.length - 1;
+              return (
+                <li key={step.title} className="relative grid min-w-0 grid-cols-[3rem_minmax(0,1fr)] items-start gap-x-4 pb-8 last:pb-0 lg:block lg:pb-0">
+                  {index < steps.length - 1 && (
+                    <span aria-hidden="true" className="absolute left-6 top-6 h-full w-px bg-border lg:h-px lg:w-[calc(100%+1.5rem)]" />
+                  )}
+                  <span className={cn(
+                    "relative z-10 flex size-12 items-center justify-center rounded-full ring-4 ring-background",
+                    isTutur ? "bg-primary text-primary-foreground" : isWhiteCircle ? "bg-secondary text-foreground" : "bg-muted text-foreground",
+                  )}>
+                    <StepIcon aria-hidden="true" className="size-5" />
+                  </span>
+                  <div className="relative min-w-0 lg:mt-4">
+                    <div className="flex min-h-5 flex-wrap items-center gap-2">
+                      <span className="text-[11px] uppercase tracking-wide text-muted-foreground">{t.stepLabel} {index + 1}</span>
+                      {isTutur && <Badge className="border-transparent bg-primary/10 text-[10px] text-primary">{t.ourModel}</Badge>}
+                    </div>
+                    <h3 className={cn("mt-1 font-semibold", isTutur && "text-primary")}>{step.title}</h3>
+                    <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{step.description}</p>
                   </div>
-                  <h3 className="mt-3 text-sm font-semibold">{step.title}</h3>
-                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{step.description}</p>
-                </CardContent>
-              </Card>
-              {index < steps.length - 1 && (
-                <>
-                  <ArrowRight aria-hidden="true" className="mx-auto hidden size-4 self-center text-muted-foreground/50 lg:block" />
-                  <ArrowDown aria-hidden="true" className="mx-auto size-4 self-center text-muted-foreground/50 lg:hidden" />
-                </>
-              )}
-            </Fragment>
-          );})}
-        </div>
+                </li>
+              );
+            })}
+          </ol>
+        </Card>
 
         <section className="mt-10" aria-labelledby="showcase-example-title">
           <h2 id="showcase-example-title" className="text-lg font-semibold tracking-tight">{t.exampleTitle}</h2>
@@ -167,7 +168,7 @@ export function HowItWorks({ defaultOpen, language, mode, t }: {
               </Card>
               <ExampleVerdict guard={example.guard.tuturlm} language={language} t={t} />
               <div className="mt-3 flex flex-wrap gap-2">
-                <Badge className="border-transparent bg-success text-success-foreground"><CheckCheck aria-hidden="true" className="size-3.5 shrink-0" />{t.exampleFactsKept}</Badge>
+                <Badge className="gap-1 border-transparent bg-success text-success-foreground"><CheckCheck aria-hidden="true" className="size-3.5 shrink-0" />{t.exampleFactsKept}</Badge>
                 <Badge variant="secondary" className="tabular-nums">{example.seconds.tuturlm.toFixed(1)} s</Badge>
               </div>
             </TabsContent>
