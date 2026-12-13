@@ -1,4 +1,6 @@
-export const API_BASE = "https://davidwinalda94--tutur-studio-studio-web.us-east.modal.run";
+import { supabase } from "@/integrations/supabase/client";
+
+export const API_BASE = "https://davidwinalda94--tutur-studio-gate.us-east.modal.run";
 
 export type Guard = { safety: string[]; style: string[]; checked: number } | { error: string };
 export type ModelAnswer = { text: string; seconds: number; guard: Guard };
@@ -9,10 +11,42 @@ export type BaseRewriteResult = { blocked: false; base: ModelAnswer };
 export type WriteResult =
   | { blocked: true; draft_guard: Guard }
   | { blocked: false; draft: ModelAnswer };
+export type Quota = { used: number; limit: number };
+export type Me = {
+  quota: { rapikan: Quota; tulis: Quota };
+  open: boolean;
+  reason: string | null;
+  gpu: "awake" | "asleep";
+};
+export type Health = {
+  ok: boolean;
+  open: boolean;
+  reason: string | null;
+  gpu: "awake" | "asleep";
+};
+export type WarmResult = { gpu: "awake" | "waking" };
 
-type RewriteRequest = { text: string; brief: string; seed: number; model: "tuturlm" | "base" };
+type RewriteRequest = {
+  text: string;
+  brief: string;
+  seed: number;
+  model: "tuturlm" | "base";
+  mode: "rapikan" | "tulis";
+};
 
 const TIMEOUT_MS = 180_000;
+const NET_ERROR = "Gagal menghubungi model. Coba lagi sebentar lagi.";
+export const SESSION_EXPIRED = "Sesi login habis. Masuk lagi dengan Google.";
+
+export class ApiError extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
 
 async function fetchWithTimeout(url: string, init: RequestInit = {}) {
   const ctrl = new AbortController();
@@ -24,35 +58,74 @@ async function fetchWithTimeout(url: string, init: RequestInit = {}) {
   }
 }
 
-async function post<T>(path: string, body: unknown): Promise<T> {
-  let r: Response;
-  try {
-    r = await fetchWithTimeout(`${API_BASE}${path}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-  } catch {
-    throw new Error("Gagal menghubungi model. Coba lagi sebentar lagi.");
-  }
-  if (r.status === 413) throw new Error("Maksimal 2000 karakter.");
-  if (r.status === 429) {
-    const j = (await r.json().catch(() => ({}))) as { detail?: unknown };
-    throw new Error(typeof j.detail === "string" ? j.detail : "Terlalu banyak permintaan. Coba lagi sebentar lagi.");
-  }
-  if (!r.ok) throw new Error("Gagal menghubungi model. Coba lagi sebentar lagi.");
-  return (await r.json()) as T;
+async function accessToken() {
+  const { data } = await supabase.auth.getSession();
+  if (!data.session?.access_token) throw new ApiError(SESSION_EXPIRED, 401);
+  return data.session.access_token;
 }
 
+async function authHeaders(json = false): Promise<Record<string, string>> {
+  return {
+    Authorization: `Bearer ${await accessToken()}`,
+    ...(json ? { "Content-Type": "application/json" } : {}),
+  };
+}
+
+async function responseError(response: Response): Promise<ApiError> {
+  const body = (await response.json().catch(() => ({}))) as { detail?: unknown };
+  const detail = typeof body.detail === "string" ? body.detail : null;
+  if (response.status === 401) {
+    await supabase.auth.signOut().catch(() => {});
+    return new ApiError(SESSION_EXPIRED, 401);
+  }
+  if (response.status === 413) return new ApiError("Maksimal 2000 karakter.", 413);
+  if (response.status === 429) {
+    return new ApiError(detail ?? "Terlalu banyak permintaan. Coba lagi sebentar lagi.", 429);
+  }
+  if (response.status === 503) return new ApiError(detail ?? NET_ERROR, 503);
+  return new ApiError(detail ?? NET_ERROR, response.status);
+}
+
+async function request<T>(path: string, init: RequestInit = {}, authenticated = true): Promise<T> {
+  let response: Response;
+  try {
+    const headers = new Headers(init.headers);
+    if (authenticated) {
+      const auth = await authHeaders(init.method === "POST");
+      Object.entries(auth).forEach(([key, value]) => headers.set(key, value));
+    }
+    response = await fetchWithTimeout(`${API_BASE}${path}`, { ...init, headers });
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    throw new ApiError(NET_ERROR, 0);
+  }
+  if (!response.ok) throw await responseError(response);
+  return (await response.json()) as T;
+}
+
+async function post<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(path, { method: "POST", body: JSON.stringify(body) });
+}
+
+export function getHealth(): Promise<Health> {
+  return request<Health>("/health", {}, false);
+}
+
+export function getMe(): Promise<Me> {
+  return request<Me>("/me");
+}
+
+export function warmModel(): Promise<WarmResult> {
+  return post<WarmResult>("/warm", {});
+}
+
+// Kept for the original non-streaming integration; the page uses the streaming API below.
 export function warmUp(): Promise<boolean> {
   return (async () => {
     for (let i = 0; i < 2; i++) {
       try {
-        const r = await fetchWithTimeout(`${API_BASE}/health`);
-        if (r.ok) {
-          const j = (await r.json()) as { ok?: boolean };
-          if (j.ok) return true;
-        }
+        const health = await getHealth();
+        if (health.ok) return true;
       } catch {
         /* retry */
       }
@@ -95,67 +168,66 @@ export type StreamEvent =
   | { type: "draft_guard"; guard: Guard }
   | { type: "blocked"; safety: string[] }
   | { type: "token"; text: string }
+  | { type: "error"; message: string }
   | { type: "done"; text: string; seconds: number; guard: Guard };
 export type StreamOutcome = { blocked: true; safety: string[] } | { blocked: false; answer: ModelAnswer };
 export type StreamHandlers = { onToken: (text: string) => void; onDraftGuard?: (guard: Guard) => void };
-
-const NET_ERROR = "Gagal menghubungi model. Coba lagi sebentar lagi.";
 
 async function streamPost(path: string, body: unknown, h: StreamHandlers): Promise<StreamOutcome> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   try {
-    let r: Response;
+    let response: Response;
     try {
-      r = await fetch(`${API_BASE}${path}`, {
+      response = await fetch(`${API_BASE}${path}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: await authHeaders(true),
         body: JSON.stringify(body),
         signal: ctrl.signal,
       });
-    } catch {
-      throw new Error(NET_ERROR);
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+      throw new ApiError(NET_ERROR, 0);
     }
-    if (r.status === 413) throw new Error("Maksimal 2000 karakter.");
-    if (r.status === 429) {
-      const j = (await r.json().catch(() => ({}))) as { detail?: unknown };
-      throw new Error(typeof j.detail === "string" ? j.detail : "Terlalu banyak permintaan. Coba lagi sebentar lagi.");
-    }
-    if (!r.ok || !r.body) throw new Error(NET_ERROR);
+    if (!response.ok) throw await responseError(response);
+    if (!response.body) throw new ApiError(NET_ERROR, 0);
 
-    const reader = r.body.getReader();
+    const reader = response.body.getReader();
     const decoder = new TextDecoder();
-    let buf = "";
+    let buffer = "";
     const handle = (line: string): StreamOutcome | null => {
       if (!line.trim()) return null;
-      const ev = JSON.parse(line) as StreamEvent;
-      if (ev.type === "token") h.onToken(ev.text);
-      else if (ev.type === "draft_guard") h.onDraftGuard?.(ev.guard);
-      else if (ev.type === "blocked") return { blocked: true, safety: ev.safety };
-      else if (ev.type === "done")
-        return { blocked: false, answer: { text: ev.text, seconds: ev.seconds, guard: ev.guard } };
+      const event = JSON.parse(line) as StreamEvent;
+      if (event.type === "token") h.onToken(event.text);
+      else if (event.type === "draft_guard") h.onDraftGuard?.(event.guard);
+      else if (event.type === "blocked") return { blocked: true, safety: event.safety };
+      else if (event.type === "error") throw new ApiError(event.message, 200);
+      else if (event.type === "done") {
+        return { blocked: false, answer: { text: event.text, seconds: event.seconds, guard: event.guard } };
+      }
       return null;
     };
     try {
       for (;;) {
         const { value, done } = await reader.read();
-        if (value) buf += decoder.decode(value, { stream: true });
-        if (done) buf += decoder.decode();
-        const lines = buf.split("\n");
-        buf = done ? "" : (lines.pop() ?? "");
+        if (value) buffer += decoder.decode(value, { stream: true });
+        if (done) buffer += decoder.decode();
+        const lines = buffer.split("\n");
+        buffer = done ? "" : (lines.pop() ?? "");
         for (const line of lines) {
-          const out = handle(line);
-          if (out) {
+          const outcome = handle(line);
+          if (outcome) {
             void reader.cancel().catch(() => {});
-            return out;
+            return outcome;
           }
         }
         if (done) break;
       }
-    } catch {
-      throw new Error(NET_ERROR);
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+      throw new ApiError(NET_ERROR, 0);
     }
-    throw new Error(NET_ERROR);
+    throw new ApiError(NET_ERROR, 0);
   } finally {
     clearTimeout(t);
   }

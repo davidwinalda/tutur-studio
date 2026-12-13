@@ -1,13 +1,29 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronDown, Copy, Loader2, Moon, Sun } from "lucide-react";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { rewriteStream, translateBadge, warmUp, writeStream, type Guard, type ModelAnswer, type StreamOutcome } from "@/lib/api";
+import { useAuth } from "@/components/auth-provider";
+import { lovable } from "@/integrations/lovable";
+import {
+  ApiError,
+  SESSION_EXPIRED,
+  getHealth,
+  getMe,
+  rewriteStream,
+  translateBadge,
+  warmModel,
+  writeStream,
+  type Guard,
+  type Me,
+  type ModelAnswer,
+  type StreamOutcome,
+} from "@/lib/api";
 import { EXAMPLES, WRITE_EXAMPLES } from "@/lib/examples";
 import { LINKS } from "@/lib/links";
 import { cn } from "@/lib/utils";
@@ -26,9 +42,10 @@ export const Route = createFileRoute("/")({
   component: Index,
 });
 
-type Status = "warming" | "ready" | "down";
+type Status = "idle" | "warming" | "ready" | "down";
 type Mode = "rewrite" | "write";
 type CardState = { answer: ModelAnswer | null; loading: boolean; error: string | null; partial: string };
+type Availability = Pick<Me, "open" | "reason" | "gpu">;
 
 const MAX_TEXT = 2000;
 const MAX_BRIEF = 500;
@@ -54,7 +71,7 @@ function GuardBadges({ guard }: { guard: Guard }) {
   );
 }
 
-function Pill({ children, className }: { children: React.ReactNode; className: string }) {
+function Pill({ children, className }: { children: ReactNode; className: string }) {
   return <span className={cn("inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium", className)}>{children}</span>;
 }
 
@@ -133,8 +150,21 @@ function ResultCard({ title, state, highlight }: { title: string; state: CardSta
   );
 }
 
+function GoogleLogo() {
+  return (
+    <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" className="!size-[18px]">
+      <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z" />
+      <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z" />
+      <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z" />
+      <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z" />
+    </svg>
+  );
+}
+
 export function Index() {
-  const [status, setStatus] = useState<Status>("warming");
+  const { session, loading: authLoading, signOut } = useAuth();
+  const userId = session?.user.id ?? null;
+  const [status, setStatus] = useState<Status>("idle");
   const [mode, setMode] = useState<Mode>("rewrite");
   const [brief, setBrief] = useState("");
   const [text, setText] = useState("");
@@ -144,21 +174,13 @@ export function Index() {
   const [leftCard, setLeftCard] = useState<CardState>(IDLE_CARD);
   const [rightCard, setRightCard] = useState<CardState>(IDLE_CARD);
   const [dark, setDark] = useState(false);
-  const started = useRef(false);
+  const [me, setMe] = useState<Me | null>(null);
+  const [availability, setAvailability] = useState<Availability | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [serviceError, setServiceError] = useState<string | null>(null);
+  const [signingIn, setSigningIn] = useState(false);
+  const [retryNonce, setRetryNonce] = useState(0);
   const runId = useRef(0);
-
-  const wake = () => {
-    setStatus("warming");
-    void warmUp().then((ok) => setStatus(ok ? "ready" : "down"));
-  };
-  useEffect(() => {
-    if (started.current) return;
-    started.current = true;
-    wake();
-  }, []);
-  useEffect(() => {
-    document.documentElement.classList.toggle("dark", dark);
-  }, [dark]);
 
   const clearResults = () => {
     setAttempted(false);
@@ -166,6 +188,123 @@ export function Index() {
     setBlockedGuard(null);
     setLeftCard(IDLE_CARD);
     setRightCard(IDLE_CARD);
+  };
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", dark);
+  }, [dark]);
+
+  useEffect(() => {
+    let active = true;
+    let poll: number | undefined;
+    runId.current += 1;
+    clearResults();
+    setMe(null);
+    setAvailability(null);
+    setServiceError(null);
+    if (userId) setAuthError(null);
+
+    const stopPolling = () => {
+      if (poll !== undefined) window.clearInterval(poll);
+      poll = undefined;
+    };
+    const valid = () => active;
+    const showError = (error: unknown) => {
+      if (error instanceof ApiError && error.status === 401) setAuthError(SESSION_EXPIRED);
+      if (error instanceof ApiError && error.status === 503) setServiceError(error.message);
+    };
+    const applyAvailability = (next: Availability) => {
+      setAvailability(next);
+      if (next.open) setServiceError(null);
+    };
+    const startPolling = () => {
+      stopPolling();
+      const startedAt = Date.now();
+      poll = window.setInterval(() => {
+        void getHealth().then((health) => {
+          if (!valid()) return;
+          applyAvailability(health);
+          if (!health.open) {
+            setStatus("down");
+            stopPolling();
+            return;
+          }
+          if (health.gpu === "awake") {
+            setStatus("ready");
+            stopPolling();
+          } else if (Date.now() - startedAt >= 240_000) {
+            setStatus("down");
+            stopPolling();
+          }
+        }).catch((error: unknown) => {
+          if (!valid()) return;
+          showError(error);
+          if (error instanceof ApiError && error.status === 503) {
+            setStatus("down");
+            stopPolling();
+          }
+        });
+      }, 5000);
+    };
+
+    const initialize = async () => {
+      if (!userId) {
+        setStatus("idle");
+        try {
+          const health = await getHealth();
+          if (!valid()) return;
+          applyAvailability(health);
+          setStatus(health.gpu === "awake" ? "ready" : "idle");
+        } catch (error) {
+          if (!valid()) return;
+          showError(error);
+          setStatus("down");
+        }
+        return;
+      }
+
+      setStatus("warming");
+      try {
+        const current = await getMe();
+        if (!valid()) return;
+        setMe(current);
+        applyAvailability(current);
+        if (!current.open) {
+          setStatus(current.gpu === "awake" ? "ready" : "idle");
+          return;
+        }
+        const warm = await warmModel();
+        if (!valid()) return;
+        if (warm.gpu === "awake" || current.gpu === "awake") {
+          setStatus("ready");
+        } else {
+          setStatus("warming");
+          startPolling();
+        }
+      } catch (error) {
+        if (!valid()) return;
+        showError(error);
+        setStatus("down");
+      }
+    };
+
+    void initialize();
+    return () => {
+      active = false;
+      stopPolling();
+    };
+  }, [userId, retryNonce]);
+
+  const refreshMe = async () => {
+    try {
+      const current = await getMe();
+      setMe(current);
+      setAvailability(current);
+      if (current.open) setServiceError(null);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) setAuthError(SESSION_EXPIRED);
+      if (error instanceof ApiError && error.status === 503) setServiceError(error.message);
+    }
   };
 
   const switchMode = (nextMode: Mode) => {
@@ -176,6 +315,7 @@ export function Index() {
   };
 
   const submit = async (seed: number) => {
+    if (!session) return;
     const currentRun = ++runId.current;
     const currentMode = mode;
     const currentBrief = brief;
@@ -183,96 +323,146 @@ export function Index() {
     setAttempted(true);
     setDraftGuard(null);
     setBlockedGuard(null);
+    setAuthError(null);
 
-    const live = (set: (fn: (c: CardState) => CardState) => void) => (t: string) => {
+    const live = (set: (fn: (c: CardState) => CardState) => void) => (token: string) => {
       if (runId.current !== currentRun) return;
-      set((c) => ({ ...c, partial: c.partial + t }));
+      set((card) => ({ ...card, partial: card.partial + token }));
     };
-    const stopBlocked = (out: StreamOutcome & { blocked: true }) => {
-      setBlockedGuard(blockedAsGuard(out.safety));
+    const stopBlocked = (outcome: StreamOutcome & { blocked: true }) => {
+      setBlockedGuard(blockedAsGuard(outcome.safety));
       setLeftCard(IDLE_CARD);
       setRightCard(IDLE_CARD);
     };
+    const showSubmitError = (error: unknown) => {
+      if (error instanceof ApiError && error.status === 401) setAuthError(SESSION_EXPIRED);
+      if (error instanceof ApiError && error.status === 503) setServiceError(error.message);
+    };
 
-    if (currentMode === "rewrite") {
-      setLeftCard(LOADING_CARD);
-      setRightCard(LOADING_CARD);
+    try {
+      if (currentMode === "rewrite") {
+        setLeftCard(LOADING_CARD);
+        setRightCard(LOADING_CARD);
 
-      try {
-        const out = await rewriteStream(
-          { text: currentText, brief: currentBrief, seed, model: "tuturlm" },
-          {
-            onToken: live(setRightCard),
-            onDraftGuard: (g) => {
-              if (runId.current === currentRun) setDraftGuard(g);
+        try {
+          const outcome = await rewriteStream(
+            { text: currentText, brief: currentBrief, seed, model: "tuturlm", mode: "rapikan" },
+            {
+              onToken: live(setRightCard),
+              onDraftGuard: (guard) => {
+                if (runId.current === currentRun) setDraftGuard(guard);
+              },
             },
-          },
-        );
-        if (runId.current !== currentRun) return;
-        if (out.blocked) return stopBlocked(out);
-        setRightCard(doneCard(out.answer));
-      } catch (e) {
-        if (runId.current !== currentRun) return;
-        setRightCard(errorCard(e));
-      }
+          );
+          if (runId.current !== currentRun) return;
+          if (outcome.blocked) {
+            stopBlocked(outcome);
+            return;
+          }
+          setRightCard(doneCard(outcome.answer));
+        } catch (error) {
+          if (runId.current !== currentRun) return;
+          showSubmitError(error);
+          setRightCard(errorCard(error));
+        }
 
-      try {
-        const out = await rewriteStream(
-          { text: currentText, brief: currentBrief, seed, model: "base" },
-          { onToken: live(setLeftCard) },
-        );
-        if (runId.current !== currentRun) return;
-        if (out.blocked) return stopBlocked(out);
-        setLeftCard(doneCard(out.answer));
-      } catch (e) {
-        if (runId.current !== currentRun) return;
-        setLeftCard(errorCard(e));
-      }
-      return;
-    }
-
-    setLeftCard(LOADING_CARD);
-    setRightCard(IDLE_CARD);
-    let draft: ModelAnswer;
-
-    try {
-      const out = await writeStream({ brief: currentBrief, seed }, { onToken: live(setLeftCard) });
-      if (runId.current !== currentRun) return;
-      if (out.blocked) return stopBlocked(out);
-      draft = out.answer;
-      setLeftCard(doneCard(out.answer));
-      setRightCard(LOADING_CARD);
-    } catch (e) {
-      if (runId.current !== currentRun) return;
-      setLeftCard(errorCard(e));
-      return;
-    }
-
-    try {
-      const out = await rewriteStream(
-        { text: draft.text, brief: currentBrief, seed, model: "tuturlm" },
-        { onToken: live(setRightCard) },
-      );
-      if (runId.current !== currentRun) return;
-      if (out.blocked) {
-        setBlockedGuard(blockedAsGuard(out.safety));
-        setRightCard(IDLE_CARD);
+        try {
+          const outcome = await rewriteStream(
+            { text: currentText, brief: currentBrief, seed, model: "base", mode: "rapikan" },
+            { onToken: live(setLeftCard) },
+          );
+          if (runId.current !== currentRun) return;
+          if (outcome.blocked) {
+            stopBlocked(outcome);
+            return;
+          }
+          setLeftCard(doneCard(outcome.answer));
+        } catch (error) {
+          if (runId.current !== currentRun) return;
+          showSubmitError(error);
+          setLeftCard(errorCard(error));
+        }
         return;
       }
-      setRightCard(doneCard(out.answer));
-    } catch (e) {
-      if (runId.current !== currentRun) return;
-      setRightCard(errorCard(e));
+
+      setLeftCard(LOADING_CARD);
+      setRightCard(IDLE_CARD);
+      let draft: ModelAnswer;
+
+      try {
+        const outcome = await writeStream({ brief: currentBrief, seed }, { onToken: live(setLeftCard) });
+        if (runId.current !== currentRun) return;
+        if (outcome.blocked) {
+          stopBlocked(outcome);
+          return;
+        }
+        draft = outcome.answer;
+        setLeftCard(doneCard(outcome.answer));
+        setRightCard(LOADING_CARD);
+      } catch (error) {
+        if (runId.current !== currentRun) return;
+        showSubmitError(error);
+        setLeftCard(errorCard(error));
+        return;
+      }
+
+      try {
+        const outcome = await rewriteStream(
+          { text: draft.text, brief: currentBrief, seed, model: "tuturlm", mode: "tulis" },
+          { onToken: live(setRightCard) },
+        );
+        if (runId.current !== currentRun) return;
+        if (outcome.blocked) {
+          setBlockedGuard(blockedAsGuard(outcome.safety));
+          setRightCard(IDLE_CARD);
+          return;
+        }
+        setRightCard(doneCard(outcome.answer));
+      } catch (error) {
+        if (runId.current !== currentRun) return;
+        showSubmitError(error);
+        setRightCard(errorCard(error));
+      }
+    } finally {
+      if (runId.current === currentRun) await refreshMe();
     }
   };
 
+  const signIn = async () => {
+    setAuthError(null);
+    setSigningIn(true);
+    try {
+      const result = await lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin });
+      if (result.error) setAuthError(result.error.message);
+    } catch (error) {
+      setAuthError(requestError(error));
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    runId.current += 1;
+    setAuthError(null);
+    await signOut();
+  };
+
   const busy = leftCard.loading || rightCard.loading;
-  const canSubmit =
-    status === "ready" && !busy && (mode === "rewrite" ? text.trim().length > 0 : brief.trim().length > 0);
+  const quota = me?.quota[mode === "rewrite" ? "rapikan" : "tulis"];
+  const remaining = quota ? Math.max(0, quota.limit - quota.used) : null;
+  const unavailableReason = serviceError ?? (availability && !availability.open
+    ? availability.reason ?? "Tutur Studio sedang tidak tersedia."
+    : null);
+  const hasInput = mode === "rewrite" ? text.trim().length > 0 : brief.trim().length > 0;
+  const canSubmit = Boolean(session) && !busy && hasInput && remaining !== 0 && !unavailableReason;
   const hasCards =
     leftCard.loading || rightCard.loading || leftCard.answer !== null || rightCard.answer !== null ||
     leftCard.error !== null || rightCard.error !== null;
   const examples: { label: string; brief: string; text?: string }[] = mode === "rewrite" ? EXAMPLES : WRITE_EXAMPLES;
+  const metadata = session?.user.user_metadata as { avatar_url?: unknown; picture?: unknown } | undefined;
+  const avatarUrl = typeof metadata?.avatar_url === "string"
+    ? metadata.avatar_url
+    : typeof metadata?.picture === "string" ? metadata.picture : null;
 
   return (
     <div className="min-h-screen bg-background">
@@ -286,9 +476,22 @@ export function Index() {
               Tempel draf yang kerasa kayak tulisan AI. TuturLM merapikannya jadi bahasa Indonesia yang natural, tanpa mengubah fakta.
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
-            <StatusPill status={status} onRetry={wake} />
-            <Button variant="ghost" size="icon" aria-label="Ganti tema" onClick={() => setDark((d) => !d)}>
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 self-end sm:self-auto">
+            <StatusPill status={status} onRetry={() => setRetryNonce((value) => value + 1)} />
+            {session && (
+              <div className="flex items-center gap-2">
+                {avatarUrl ? (
+                  <Avatar className="size-7">
+                    <AvatarImage src={avatarUrl} alt="" referrerPolicy="no-referrer" />
+                    <AvatarFallback className="text-xs">{session.user.email?.slice(0, 1).toUpperCase() ?? "G"}</AvatarFallback>
+                  </Avatar>
+                ) : (
+                  <span className="max-w-40 truncate text-xs text-muted-foreground">{session.user.email}</span>
+                )}
+                <Button variant="link" size="sm" className="h-auto px-1" onClick={() => void handleSignOut()}>Keluar</Button>
+              </div>
+            )}
+            <Button variant="ghost" size="icon" aria-label="Ganti tema" onClick={() => setDark((value) => !value)}>
               {dark ? <Sun /> : <Moon />}
             </Button>
           </div>
@@ -315,7 +518,7 @@ export function Index() {
               maxLength={MAX_BRIEF}
               required={mode === "write"}
               value={brief}
-              onChange={(e) => setBrief(e.target.value.slice(0, MAX_BRIEF))}
+              onChange={(event) => setBrief(event.target.value.slice(0, MAX_BRIEF))}
               placeholder="Misal: caption Instagram untuk pembukaan cabang baru, nada santai."
             />
           </div>
@@ -331,38 +534,63 @@ export function Index() {
                 rows={8}
                 maxLength={MAX_TEXT}
                 value={text}
-                onChange={(e) => setText(e.target.value.slice(0, MAX_TEXT))}
+                onChange={(event) => setText(event.target.value.slice(0, MAX_TEXT))}
               />
             </div>
           )}
 
           <div className="mt-4 flex flex-wrap gap-2">
             <span className="self-center text-xs text-muted-foreground">Contoh:</span>
-            {examples.map((ex) => (
+            {examples.map((example) => (
               <button
-                key={ex.label}
+                key={example.label}
                 type="button"
                 onClick={() => {
-                  setBrief(ex.brief.slice(0, MAX_BRIEF));
-                  if (ex.text !== undefined) setText(ex.text.slice(0, MAX_TEXT));
+                  setBrief(example.brief.slice(0, MAX_BRIEF));
+                  if (example.text !== undefined) setText(example.text.slice(0, MAX_TEXT));
                 }}
                 className="rounded-full border px-3 py-1 text-xs transition-colors hover:border-primary hover:text-primary"
               >
-                {ex.label}
+                {example.label}
               </button>
             ))}
           </div>
 
-          <div className="mt-6 flex flex-wrap items-center gap-3">
-            <Button disabled={!canSubmit} onClick={() => void submit(7)}>
-              {busy && <Loader2 className="animate-spin" />}
-              {mode === "rewrite" ? "Rapikan" : "Tulis & rapikan"}
-            </Button>
-            {attempted && !busy && (
-              <Button variant="ghost" disabled={!canSubmit} onClick={() => void submit(1 + Math.floor(Math.random() * 1_000_000))}>
-                Coba lagi (versi lain)
-              </Button>
+          <div className="mt-6">
+            {unavailableReason ? (
+              <div className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">{unavailableReason}</div>
+            ) : !session ? (
+              <div>
+                <Button
+                  disabled={authLoading || signingIn}
+                  onClick={() => void signIn()}
+                  className="h-10 gap-2.5 border px-3 text-sm font-medium shadow-none hover:opacity-90"
+                  style={dark
+                    ? { backgroundColor: "#131314", borderColor: "#8E918F", color: "#E3E3E3" }
+                    : { backgroundColor: "#FFFFFF", borderColor: "#747775", color: "#1F1F1F" }}
+                >
+                  {signingIn ? <Loader2 className="animate-spin" /> : <GoogleLogo />}
+                  Masuk dengan Google untuk mencoba
+                </Button>
+                <p className="mt-2 text-xs text-muted-foreground">Gratis, 10 percobaan Rapikan + 10 Tulis dari nol per hari.</p>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-3">
+                <Button disabled={!canSubmit} onClick={() => void submit(7)}>
+                  {busy && <Loader2 className="animate-spin" />}
+                  {mode === "rewrite" ? "Rapikan" : "Tulis & rapikan"}
+                </Button>
+                {attempted && !busy && (
+                  <Button variant="ghost" disabled={!canSubmit} onClick={() => void submit(1 + Math.floor(Math.random() * 1_000_000))}>
+                    Coba lagi (versi lain)
+                  </Button>
+                )}
+                {quota && (
+                  <span className="text-xs tabular-nums text-muted-foreground">Sisa hari ini: {remaining}/{quota.limit}</span>
+                )}
+              </div>
             )}
+            {authError && <p role="alert" className="mt-3 text-sm text-destructive">{authError}</p>}
           </div>
 
           <p className="mt-4 text-xs text-muted-foreground">
@@ -381,6 +609,7 @@ export function Index() {
               <li>Kedua model mendapat instruksi yang sama: rapikan teks supaya natural, pertahankan semua fakta.</li>
               <li>White Circle memeriksa draf dan setiap jawaban: kebijakan keamanan (draf berbahaya ditahan) dan kebijakan gaya untuk ciri tulisan AI.</li>
               <li>Mode Tulis dari nol: Qwen3.5-4B (base) menulis draf, TuturLM merapikannya. TuturLM sendiri tidak dilatih untuk menulis dari nol.</li>
+              <li>Masuk dengan Google dipakai hanya untuk membatasi percobaan per orang; kami tidak menyimpan email di server model.</li>
             </ul>
           </CollapsibleContent>
         </Collapsible>
@@ -430,12 +659,12 @@ export function Index() {
 
         <footer className="mt-16 border-t pt-6 text-xs text-muted-foreground">
           <div className="flex flex-wrap gap-4">
-            {(Object.keys(LINKS) as (keyof typeof LINKS)[]).map((k) => {
-              const url = LINKS[k];
+            {(Object.keys(LINKS) as (keyof typeof LINKS)[]).map((key) => {
+              const url = LINKS[key];
               return url ? (
-                <a key={k} href={url} target="_blank" rel="noreferrer" className="underline-offset-4 hover:text-foreground hover:underline">{k}</a>
+                <a key={key} href={url} target="_blank" rel="noreferrer" className="underline-offset-4 hover:text-foreground hover:underline">{key}</a>
               ) : (
-                <span key={k}>{k}</span>
+                <span key={key}>{key}</span>
               );
             })}
           </div>
@@ -447,12 +676,15 @@ export function Index() {
 }
 
 function StatusPill({ status, onRetry }: { status: Status; onRetry: () => void }) {
-  if (status === "warming")
+  if (status === "idle") return null;
+  if (status === "warming") {
     return (
       <Pill className="gap-1.5 bg-warning text-warning-foreground"><Loader2 className="size-3 animate-spin" />Membangunkan model… (±2 menit, hanya pertama kali)</Pill>
     );
-  if (status === "ready")
+  }
+  if (status === "ready") {
     return <Pill className="gap-1.5 bg-success text-success-foreground"><span className="size-1.5 rounded-full bg-current" />Siap</Pill>;
+  }
   return (
     <Pill className="gap-2 bg-destructive/10 text-destructive">
       Model tidak bisa dihubungi

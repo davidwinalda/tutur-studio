@@ -1,5 +1,6 @@
 # Task roadmap
 
-- [x] Split “Rapikan draf” into sequential TuturLM and base requests with per-card progress and errors.
-- [x] Add “Tulis dari nol” with draft-then-rewrite sequencing, examples, and safety handling.
-- [x] Add focused flow tests and verify both modes with the live model, including mobile card order (no console or HTTP errors).
+- [ ] Enable Google-only sign-in with Lovable Cloud and session-aware account controls.
+- [ ] Switch the model gateway URL and add bearer authentication, quota, warm-up, health polling, and new stream errors.
+- [ ] Add signed-out, unavailable, quota-exhausted, and session-expired UI states without changing the existing results design.
+- [ ] Update flow tests for mode fields and authorization headers; run tests and browser verification.
