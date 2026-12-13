@@ -28,3 +28,7 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Architecture
+
+- Use Lovable Cloud's managed Google broker for sign-in and send the session bearer token directly to the external Tutur Studio gateway; no application tables are needed because that gateway owns all daily counters.
