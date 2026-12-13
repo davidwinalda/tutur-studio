@@ -197,18 +197,22 @@ describe("Tutur Studio authenticated streaming flows", () => {
 
   it("switches the submit button between Indonesian and English and remembers the choice", async () => {
     await readyToRewrite();
-    const toggle = screen.getByRole("button", { name: "EN | ID" });
 
+    expect(screen.getByRole("radiogroup", { name: "Language" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Rapikan" })).toBeInTheDocument();
-    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole("radio", { name: "EN" }));
     expect(await screen.findByRole("button", { name: "Rewrite" })).toBeInTheDocument();
     expect(window.localStorage.getItem("tutur-language")).toBe("en");
     expect(document.documentElement.lang).toBe("en");
 
-    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole("radio", { name: "ID" }));
     expect(await screen.findByRole("button", { name: "Rapikan" })).toBeInTheDocument();
     expect(window.localStorage.getItem("tutur-language")).toBe("id");
     expect(document.documentElement.lang).toBe("id");
+
+    fireEvent.click(screen.getByRole("radio", { name: "ID" }));
+    expect(screen.getByRole("button", { name: "Rapikan" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "ID" })).toHaveAttribute("data-state", "on");
   });
 
   it("shows bilingual backend availability reasons in the selected language", async () => {
@@ -222,7 +226,7 @@ describe("Tutur Studio authenticated streaming flows", () => {
     render(<AuthProvider><Index /></AuthProvider>);
 
     expect(await screen.findByText("Model sedang dirawat.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "EN | ID" }));
+    fireEvent.click(screen.getByRole("radio", { name: "EN" }));
     expect(await screen.findByText("The model is under maintenance.")).toBeInTheDocument();
   });
 

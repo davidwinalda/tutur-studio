@@ -1,13 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Copy, Loader2, Moon, Sun } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAuth } from "@/components/auth-provider";
 import { lovable } from "@/integrations/lovable";
 import {
@@ -66,20 +69,16 @@ const requestError = (e: unknown): BackendMessage => {
 
 function GuardBadges({ guard, language, t }: { guard: Guard; language: Language; t: InterfaceCopy }) {
   if ("error" in guard)
-    return <Pill className="bg-muted text-muted-foreground">{t.guardUnavailable}</Pill>;
+    return <Badge className="rounded-full border-transparent bg-muted font-medium text-muted-foreground">{t.guardUnavailable}</Badge>;
   const names = Array.from(new Set(guard.style.map((name) => language === "id" ? translateBadge(name) : name)));
-  if (names.length === 0) return <Pill className="bg-success text-success-foreground">{t.noStyleNotes}</Pill>;
+  if (names.length === 0) return <Badge className="rounded-full border-transparent bg-success font-medium text-success-foreground">{t.noStyleNotes}</Badge>;
   return (
     <>
       {names.map((n) => (
-        <Pill key={n} className="bg-warning text-warning-foreground">{n}</Pill>
+        <Badge key={n} className="rounded-full border-transparent bg-warning font-medium text-warning-foreground">{n}</Badge>
       ))}
     </>
   );
-}
-
-function Pill({ children, className }: { children: ReactNode; className: string }) {
-  return <span className={cn("inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium", className)}>{children}</span>;
 }
 
 function ResultCard({ title, state, highlight, language, t }: {
@@ -127,9 +126,9 @@ function ResultCard({ title, state, highlight, language, t }: {
         )}
       </div>
       {state.error ? (
-        <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
-          {localizeMessage(state.error, language)}
-        </div>
+        <Alert variant="destructive" className="border-destructive/40 bg-destructive/10">
+          <AlertDescription>{localizeMessage(state.error, language)}</AlertDescription>
+        </Alert>
       ) : answer ? (
         <>
           <div className="whitespace-pre-wrap break-words font-serif text-[1.05rem] leading-relaxed">{answer.text}</div>
@@ -150,8 +149,8 @@ function ResultCard({ title, state, highlight, language, t }: {
       ) : state.loading ? (
         <>
           <div className="space-y-2.5">
-            {[100, 92, 96, 70, 88, 60].map((w, i) => (
-              <Skeleton key={i} className="h-4" style={{ width: `${w}%` }} />
+            {["w-full", "w-[92%]", "w-[96%]", "w-[70%]", "w-[88%]", "w-[60%]"].map((width) => (
+              <Skeleton key={width} className={cn("h-4", width)} />
             ))}
           </div>
           <p className="mt-4 text-xs tabular-nums text-muted-foreground">{elapsed} {t.seconds}</p>
@@ -218,8 +217,7 @@ export function Index() {
     document.documentElement.lang = language;
   }, [language]);
 
-  const switchLanguage = () => {
-    const next = language === "id" ? "en" : "id";
+  const switchLanguage = (next: Language) => {
     setLanguage(next);
     window.localStorage.setItem("tutur-language", next);
   };
@@ -520,17 +518,18 @@ export function Index() {
                 <Button variant="link" size="sm" className="h-auto px-1" onClick={() => void handleSignOut()}>{t.signOut}</Button>
               </div>
             )}
-            <Button
-              variant="ghost"
+            <ToggleGroup
+              type="single"
               size="sm"
-              aria-label="EN | ID"
-              className="px-2 font-mono text-xs"
-              onClick={switchLanguage}
+              value={language}
+              aria-label="Language"
+              onValueChange={(value) => {
+                if (value === "en" || value === "id") switchLanguage(value);
+              }}
             >
-              <span className={language === "en" ? "text-foreground" : "text-muted-foreground"}>EN</span>
-              <span className="text-muted-foreground">|</span>
-              <span className={language === "id" ? "text-foreground" : "text-muted-foreground"}>ID</span>
-            </Button>
+              <ToggleGroupItem value="en" aria-label="EN" className="font-mono text-xs">EN</ToggleGroupItem>
+              <ToggleGroupItem value="id" aria-label="ID" className="font-mono text-xs">ID</ToggleGroupItem>
+            </ToggleGroup>
             <Button variant="ghost" size="icon" aria-label={t.switchTheme} onClick={() => setDark((value) => !value)}>
               {dark ? <Sun /> : <Moon />}
             </Button>
@@ -580,32 +579,33 @@ export function Index() {
           <div className="mt-4 flex flex-wrap gap-2">
             <span className="self-center text-xs text-muted-foreground">{t.examples}</span>
             {examples.map((example, index) => (
-              <button
+              <Button
                 key={example.label}
                 type="button"
+                variant="outline"
+                size="sm"
                 onClick={() => {
                   setBrief(example.brief.slice(0, MAX_BRIEF));
                   if (example.text !== undefined) setText(example.text.slice(0, MAX_TEXT));
                 }}
-                className="rounded-full border px-3 py-1 text-xs transition-colors hover:border-primary hover:text-primary"
+                className="rounded-full hover:border-primary hover:text-primary"
               >
                 {t.exampleLabels[mode][index] ?? example.label}
-              </button>
+              </Button>
             ))}
           </div>
 
           <div className="mt-6">
             {unavailableReason ? (
-              <div className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">{localizeMessage(unavailableReason, language)}</div>
+              <Alert className="border-transparent bg-muted text-muted-foreground">
+                <AlertDescription>{localizeMessage(unavailableReason, language)}</AlertDescription>
+              </Alert>
             ) : !session ? (
               <div>
                 <Button
                   disabled={authLoading || signingIn}
                   onClick={() => void signIn()}
-                  className="h-10 gap-2.5 border px-3 text-sm font-medium shadow-none hover:opacity-90"
-                  style={dark
-                    ? { backgroundColor: "#131314", borderColor: "#8E918F", color: "#E3E3E3" }
-                    : { backgroundColor: "#FFFFFF", borderColor: "#747775", color: "#1F1F1F" }}
+                  className="h-10 gap-2.5 border border-[#747775] bg-white px-3 text-sm font-medium text-[#1F1F1F] shadow-none hover:opacity-90 dark:border-[#8E918F] dark:bg-[#131314] dark:text-[#E3E3E3]"
                 >
                   {signingIn ? <Loader2 className="animate-spin" /> : <GoogleLogo />}
                   {t.signIn}
@@ -628,7 +628,11 @@ export function Index() {
                 )}
               </div>
             )}
-            {authError && <p role="alert" className="mt-3 text-sm text-destructive">{localizeMessage(authError, language)}</p>}
+            {authError && (
+              <Alert variant="destructive" className="mt-3">
+                <AlertDescription>{localizeMessage(authError, language)}</AlertDescription>
+              </Alert>
+            )}
           </div>
 
           <p className="mt-4 text-xs text-muted-foreground">{t.privacy}</p>
@@ -647,9 +651,11 @@ export function Index() {
         </Collapsible>
 
         {blockedGuard && (
-          <div role="alert" className="mt-8 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
-            {t.blocked} {"error" in blockedGuard ? "-" : blockedGuard.safety.join(", ")}. {t.blockedSuffix}
-          </div>
+          <Alert variant="destructive" className="mt-8 rounded-xl border-destructive/40 bg-destructive/10">
+            <AlertDescription>
+              {t.blocked} {"error" in blockedGuard ? "-" : blockedGuard.safety.join(", ")}. {t.blockedSuffix}
+            </AlertDescription>
+          </Alert>
         )}
 
         {hasCards && (
@@ -709,16 +715,18 @@ function StatusPill({ status, onRetry, t }: { status: Status; onRetry: () => voi
   if (status === "idle") return null;
   if (status === "warming") {
     return (
-      <Pill className="gap-1.5 bg-warning text-warning-foreground"><Loader2 className="size-3 animate-spin" />{t.waking}</Pill>
+      <Badge className="gap-1.5 rounded-full border-transparent bg-warning font-medium text-warning-foreground"><Loader2 className="size-3 animate-spin" />{t.waking}</Badge>
     );
   }
   if (status === "ready") {
-    return <Pill className="gap-1.5 bg-success text-success-foreground"><span className="size-1.5 rounded-full bg-current" />{t.ready}</Pill>;
+    return <Badge className="gap-1.5 rounded-full border-transparent bg-success font-medium text-success-foreground"><span className="size-1.5 rounded-full bg-current" />{t.ready}</Badge>;
   }
   return (
-    <Pill className="gap-2 bg-destructive/10 text-destructive">
+    <Badge className="gap-1 rounded-full border-transparent bg-destructive/10 font-medium text-destructive">
       {t.unreachable}
-      <button type="button" onClick={onRetry} className="underline underline-offset-2">{t.retry}</button>
-    </Pill>
+      <Button variant="link" size="sm" onClick={onRetry} className="h-auto px-1 py-0 text-xs text-destructive">
+        {t.retry}
+      </Button>
+    </Badge>
   );
 }
