@@ -244,6 +244,14 @@ describe("Tutur Studio authenticated streaming flows", () => {
     expect(rewriteMock).toHaveBeenCalledTimes(1);
   });
 
+  it("collapses the explainer by default for signed-in visitors", async () => {
+    await renderSignedIn();
+
+    expect(screen.queryByText("Lihat contoh nyata")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cara kerja" }));
+    expect(await screen.findByText("Lihat contoh nyata")).toBeInTheDocument();
+  });
+
   it("highlights every fact in both examples and switches the brief", async () => {
     mockSession(null);
     render(<AuthProvider><Index /></AuthProvider>);
