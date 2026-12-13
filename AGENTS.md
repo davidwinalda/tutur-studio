@@ -34,3 +34,5 @@ use the editor.
 - Use Lovable Cloud's managed Google broker for sign-in and send the session bearer token directly to the external Tutur Studio gateway; no application tables are needed because that gateway owns all daily counters.
 
 - Share GuardBadges between live results and static examples so policy translations and badge styling stay consistent.
+
+- Keep the decorative draft illustration in its own client-safe SVG component using semantic tokens; benchmark bar widths use literal Tailwind classes so production CSS includes them.

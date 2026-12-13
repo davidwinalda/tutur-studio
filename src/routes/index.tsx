@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, Loader2, Moon, Sun } from "lucide-react";
+import { Bot, Check, CircleAlert, CircleCheck, Clock, Copy, Gift, Loader2, Lock, Moon, PenLine, ShieldCheck, Sparkles, Sun, Wand2 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -12,6 +12,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAuth } from "@/components/auth-provider";
 import { GuardBadges } from "@/components/guard-badges";
+import { DraftIllustration } from "@/components/draft-illustration";
 import { HowItWorks } from "@/components/how-it-works";
 import { lovable } from "@/integrations/lovable";
 import {
@@ -95,7 +96,7 @@ function ResultCard({ title, state, highlight, language, t }: {
       )}
     >
       <div className="mb-4 flex items-center justify-between gap-3">
-        <h2 className={cn("text-sm font-semibold", highlight && "text-primary")}>{title}</h2>
+        <h2 className={cn("flex items-center gap-1.5 text-sm font-semibold", highlight && "text-primary")}>{highlight ? <Sparkles aria-hidden="true" className="size-4 shrink-0" /> : <Bot aria-hidden="true" className="size-4 shrink-0" />}{title}</h2>
         {answer && (
           <Button
             variant="ghost"
@@ -119,9 +120,9 @@ function ResultCard({ title, state, highlight, language, t }: {
       ) : answer ? (
         <>
           <div className="whitespace-pre-wrap break-words font-serif text-[1.05rem] leading-relaxed">{answer.text}</div>
-          <p className="mt-4 text-xs text-muted-foreground">{answer.seconds.toFixed(1)} {t.seconds}</p>
+          <p className="mt-4 flex items-center gap-1.5 text-xs text-muted-foreground"><Clock aria-hidden="true" className="size-3.5 shrink-0" />{answer.seconds.toFixed(1)} {t.seconds}</p>
           <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t pt-3">
-            <span className="mr-1 text-xs text-muted-foreground">White Circle</span>
+            <span className="mr-1 inline-flex items-center gap-1 text-xs text-muted-foreground"><ShieldCheck aria-hidden="true" className="size-4 shrink-0" />White Circle</span>
             <GuardBadges guard={answer.guard} language={language} t={t} />
           </div>
         </>
@@ -131,7 +132,7 @@ function ResultCard({ title, state, highlight, language, t }: {
             {state.partial}
             <span aria-hidden className="ml-0.5 inline-block h-[1.1em] w-[2px] translate-y-[0.2em] animate-pulse bg-foreground" />
           </div>
-          <p className="mt-4 text-xs tabular-nums text-muted-foreground">{elapsed} {t.seconds}</p>
+          <p className="mt-4 flex items-center gap-1.5 text-xs tabular-nums text-muted-foreground"><Clock aria-hidden="true" className="size-3.5 shrink-0" />{elapsed} {t.seconds}</p>
         </>
       ) : state.loading ? (
         <>
@@ -140,7 +141,7 @@ function ResultCard({ title, state, highlight, language, t }: {
               <Skeleton key={width} className={cn("h-4", width)} />
             ))}
           </div>
-          <p className="mt-4 text-xs tabular-nums text-muted-foreground">{elapsed} {t.seconds}</p>
+          <p className="mt-4 flex items-center gap-1.5 text-xs tabular-nums text-muted-foreground"><Clock aria-hidden="true" className="size-3.5 shrink-0" />{elapsed} {t.seconds}</p>
         </>
       ) : (
         <p className="text-sm text-muted-foreground">{t.waiting}</p>
@@ -483,12 +484,15 @@ export function Index() {
     <div className="min-h-screen bg-background">
       <div className="mx-auto max-w-6xl px-4 py-8 sm:px-8 sm:py-12">
         <header className="flex flex-col-reverse gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0">
+          <div className="flex min-w-0 items-center gap-4">
+            <div className="min-w-0">
             <h1 className="text-3xl font-semibold tracking-tight">
               tutur<span className="text-primary">.</span> <span className="font-normal text-muted-foreground">Studio</span>
             </h1>
             <p className="mt-2 max-w-2xl text-muted-foreground">{t.intro}</p>
             {language === "en" && <p className="mt-2 max-w-2xl text-xs text-muted-foreground">{t.indonesianNote}</p>}
+            </div>
+            <DraftIllustration />
           </div>
           <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 self-end sm:self-auto">
             <StatusPill status={status} onRetry={() => setRetryNonce((value) => value + 1)} t={t} />
@@ -526,8 +530,8 @@ export function Index() {
         <section className="mt-8 rounded-xl border bg-card p-5 sm:p-6">
           <Tabs value={mode} onValueChange={(value) => switchMode(value as Mode)}>
             <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="rewrite">{t.rewriteTab}</TabsTrigger>
-              <TabsTrigger value="write">{t.writeTab}</TabsTrigger>
+              <TabsTrigger value="rewrite" className="gap-1 text-xs sm:gap-1.5 sm:text-sm"><Wand2 aria-hidden="true" className="size-4 shrink-0" />{t.rewriteTab}</TabsTrigger>
+              <TabsTrigger value="write" className="gap-1 text-xs sm:gap-1.5 sm:text-sm"><PenLine aria-hidden="true" className="size-4 shrink-0" />{t.writeTab}</TabsTrigger>
             </TabsList>
           </Tabs>
           <p className="mt-4 text-sm text-muted-foreground">
@@ -597,7 +601,7 @@ export function Index() {
                   {signingIn ? <Loader2 className="animate-spin" /> : <GoogleLogo />}
                   {t.signIn}
                 </Button>
-                <p className="mt-2 text-xs text-muted-foreground">{t.signInNote}</p>
+                <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground"><Gift aria-hidden="true" className="size-3.5 shrink-0" />{t.signInNote}</p>
               </div>
             ) : (
               <div className="flex flex-wrap items-center gap-3">
@@ -622,7 +626,7 @@ export function Index() {
             )}
           </div>
 
-          <p className="mt-4 text-xs text-muted-foreground">{t.privacy}</p>
+          <p className="mt-4 flex items-start gap-1.5 text-xs text-muted-foreground"><Lock aria-hidden="true" className="size-3.5 shrink-0" />{t.privacy}</p>
         </section>
 
         <HowItWorks key={userId ?? "signed-out"} defaultOpen={!session} language={language} mode={mode} t={t} />
@@ -644,7 +648,7 @@ export function Index() {
             )}
             {mode === "rewrite" && draftGuard && (
               <div className="mb-4 flex flex-wrap items-center gap-1.5">
-                <span className="mr-1 text-sm text-muted-foreground">{t.originalDraft}</span>
+                <span className="mr-1 inline-flex items-center gap-1 text-sm text-muted-foreground"><ShieldCheck aria-hidden="true" className="size-4 shrink-0" />{t.originalDraft}</span>
                 <GuardBadges guard={draftGuard} language={language} t={t} />
               </div>
             )}
@@ -692,15 +696,15 @@ function StatusPill({ status, onRetry, t }: { status: Status; onRetry: () => voi
   if (status === "idle") return null;
   if (status === "warming") {
     return (
-      <Badge className="gap-1.5 rounded-full border-transparent bg-warning font-medium text-warning-foreground"><Loader2 className="size-3 animate-spin" />{t.waking}</Badge>
+      <Badge className="gap-1.5 rounded-full border-transparent bg-warning font-medium text-warning-foreground"><Loader2 aria-hidden="true" className="size-3.5 animate-spin" />{t.waking}</Badge>
     );
   }
   if (status === "ready") {
-    return <Badge className="gap-1.5 rounded-full border-transparent bg-success font-medium text-success-foreground"><span className="size-1.5 rounded-full bg-current" />{t.ready}</Badge>;
+    return <Badge className="gap-1.5 rounded-full border-transparent bg-success font-medium text-success-foreground"><CircleCheck aria-hidden="true" className="size-3.5" />{t.ready}</Badge>;
   }
   return (
     <Badge className="gap-1 rounded-full border-transparent bg-destructive/10 font-medium text-destructive">
-      {t.unreachable}
+      <CircleAlert aria-hidden="true" className="size-3.5" />{t.unreachable}
       <Button variant="link" size="sm" onClick={onRetry} className="h-auto px-1 py-0 text-xs text-destructive">
         {t.retry}
       </Button>

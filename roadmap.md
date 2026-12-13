@@ -11,3 +11,6 @@
 - [x] Add fact-highlight and example-switching tests, then verify both languages and signed-in/out states.
 - [x] Make the static explainer follow rewrite/write mode with mode-specific steps and example panels.
 - [x] Add full briefs and test mode-specific steps, tab labels, and brief content.
+
+- [x] Add theme-aware illustration, icons, and static benchmark comparison bars without changing behavior or order.
+- [x] Run existing tests and check both languages, themes, and mobile presentation.
