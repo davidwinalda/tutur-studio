@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAuth } from "@/components/auth-provider";
+import { GuardBadges } from "@/components/guard-badges";
 import { HowItWorks } from "@/components/how-it-works";
 import { lovable } from "@/integrations/lovable";
 import {
@@ -19,7 +20,6 @@ import {
   getHealth,
   getMe,
   rewriteStream,
-  translateBadge,
   warmModel,
   writeStream,
   type BackendMessage,
@@ -67,19 +67,6 @@ const requestError = (e: unknown): BackendMessage => {
   return e instanceof Error ? e.message : { id: COPY.id.networkError, en: COPY.en.networkError };
 };
 
-function GuardBadges({ guard, language, t }: { guard: Guard; language: Language; t: InterfaceCopy }) {
-  if ("error" in guard)
-    return <Badge className="rounded-full border-transparent bg-muted font-medium text-muted-foreground">{t.guardUnavailable}</Badge>;
-  const names = Array.from(new Set(guard.style.map((name) => language === "id" ? translateBadge(name) : name)));
-  if (names.length === 0) return <Badge className="rounded-full border-transparent bg-success font-medium text-success-foreground">{t.noStyleNotes}</Badge>;
-  return (
-    <>
-      {names.map((n) => (
-        <Badge key={n} className="rounded-full border-transparent bg-warning font-medium text-warning-foreground">{n}</Badge>
-      ))}
-    </>
-  );
-}
 
 function ResultCard({ title, state, highlight, language, t }: {
   title: string;

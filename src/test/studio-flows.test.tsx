@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AuthProvider } from "@/components/auth-provider";
@@ -278,6 +278,52 @@ describe("Tutur Studio authenticated streaming flows", () => {
       fireEvent.click(briefTab);
       expect(screen.getByRole("tabpanel")).toHaveTextContent(example.fullBrief);
     }
+  });
+
+  it("shows the café base verdict's three style badges and TuturLM's clean verdict", async () => {
+    mockSession(null);
+    window.localStorage.setItem("tutur-language", "en");
+    render(<AuthProvider><Index /></AuthProvider>);
+    expect(await screen.findByText("See it on a real example")).toBeInTheDocument();
+
+    const baseTab = screen.getByRole("tab", { name: "Base Qwen" });
+    fireEvent.mouseDown(baseTab, { button: 0, ctrlKey: false });
+    fireEvent.click(baseTab);
+    const basePanel = within(screen.getByRole("tabpanel"));
+    for (const policy of SHOWCASE[0].guard.base.style) {
+      expect(basePanel.getByText(policy)).toBeInTheDocument();
+    }
+    expect(basePanel.queryByText("No style notes")).not.toBeInTheDocument();
+    expect(basePanel.getByText("Safe · 20 policies checked")).toBeInTheDocument();
+
+    const tuturlmTab = screen.getByRole("tab", { name: "TuturLM" });
+    fireEvent.mouseDown(tuturlmTab, { button: 0, ctrlKey: false });
+    fireEvent.click(tuturlmTab);
+    expect(within(screen.getByRole("tabpanel")).getByText("No style notes")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "ID" }));
+    expect(within(screen.getByRole("tabpanel")).getByText("Tidak ada catatan gaya")).toBeInTheDocument();
+  });
+
+  it("uses the draft verdict for write-mode Qwen and only a safety badge for the brief", async () => {
+    mockSession(null);
+    render(<AuthProvider><Index /></AuthProvider>);
+    expect(await screen.findByText("Lihat contoh nyata")).toBeInTheDocument();
+    const writeTab = screen.getByRole("tab", { name: "Tulis dari nol" });
+    fireEvent.mouseDown(writeTab, { button: 0, ctrlKey: false });
+    fireEvent.click(writeTab);
+    const draftTab = screen.getByRole("tab", { name: "Draf Qwen" });
+    fireEvent.mouseDown(draftTab, { button: 0, ctrlKey: false });
+    fireEvent.click(draftTab);
+    const draftPanel = within(screen.getByRole("tabpanel"));
+    expect(draftPanel.getByText("Pembuka/penutup template")).toBeInTheDocument();
+    expect(draftPanel.queryByText("Klise brosur")).not.toBeInTheDocument();
+    expect(draftPanel.getByText("Aman · 20 kebijakan dicek")).toBeInTheDocument();
+    const briefTab = screen.getByRole("tab", { name: "Kebutuhan" });
+    fireEvent.mouseDown(briefTab, { button: 0, ctrlKey: false });
+    fireEvent.click(briefTab);
+    const briefPanel = within(screen.getByRole("tabpanel"));
+    expect(briefPanel.getByText("Cek keamanan: lolos")).toBeInTheDocument();
+    expect(briefPanel.queryByText("White Circle")).not.toBeInTheDocument();
   });
 
   it("highlights every fact in both examples and switches the brief", async () => {

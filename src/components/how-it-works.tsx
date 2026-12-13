@@ -1,5 +1,7 @@
 import { Fragment, useState } from "react";
 import { ArrowRight, ChevronDown } from "lucide-react";
+import { GuardBadges } from "@/components/guard-badges";
+import type { ShowcaseExample } from "@/lib/showcase";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -25,6 +27,20 @@ function HighlightedFacts({ text, facts }: { text: string; facts: readonly strin
         <Fragment key={`${part}-${index}`}>{part}</Fragment>
       ))}
     </>
+  );
+}
+
+function ExampleVerdict({ guard, language, t }: {
+  guard: ShowcaseExample["guard"]["draft"] | ShowcaseExample["guard"]["base"] | ShowcaseExample["guard"]["tuturlm"];
+  language: Language;
+  t: InterfaceCopy;
+}) {
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t pt-3">
+      <span className="mr-1 text-xs text-muted-foreground">White Circle</span>
+      <GuardBadges guard={{ safety: [...guard.safety], style: [...guard.style], checked: guard.checked }} language={language} t={t} />
+      <span className="text-xs text-muted-foreground">{t.exampleGuardSummary}</span>
+    </div>
   );
 }
 
@@ -107,6 +123,11 @@ export function HowItWorks({ defaultOpen, language, mode, t }: {
                   ) : example.draft}
                 </p>
               </Card>
+              {mode === "write" ? (
+                <Badge className="mt-3 rounded-full border-transparent bg-success font-medium text-success-foreground">{t.exampleSafetyPassed}</Badge>
+              ) : (
+                <ExampleVerdict guard={example.guard.draft} language={language} t={t} />
+              )}
               {mode === "rewrite" && <p className="mt-3 text-xs text-muted-foreground">{t.draftExampleNote}</p>}
             </TabsContent>
             <TabsContent value="base">
@@ -115,6 +136,7 @@ export function HowItWorks({ defaultOpen, language, mode, t }: {
                   {mode === "write" ? example.draft : example.base}
                 </p>
               </Card>
+              <ExampleVerdict guard={mode === "write" ? example.guard.draft : example.guard.base} language={language} t={t} />
               <p className="mt-3 text-xs text-muted-foreground">
                 {mode === "write" ? t.writeDraftExampleNote : t.baseExampleNote}
               </p>
@@ -128,6 +150,7 @@ export function HowItWorks({ defaultOpen, language, mode, t }: {
                   <HighlightedFacts text={example.tuturlm} facts={example.facts} />
                 </p>
               </Card>
+              <ExampleVerdict guard={example.guard.tuturlm} language={language} t={t} />
               <div className="mt-3 flex flex-wrap gap-2">
                 <Badge className="border-transparent bg-success text-success-foreground">{t.exampleFactsKept}</Badge>
                 <Badge variant="secondary" className="tabular-nums">{example.seconds.tuturlm.toFixed(1)} s</Badge>
