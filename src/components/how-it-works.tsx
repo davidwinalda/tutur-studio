@@ -1,5 +1,5 @@
-import { Fragment, useState, type ReactNode } from "react";
-import { ArrowRight, Bot, CheckCheck, ChevronDown, ClipboardPaste, Coffee, FileText, Mail, PenLine, ScanSearch, ShieldAlert, ShieldCheck, Sparkles, Trophy, UserCheck } from "lucide-react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { ArrowRight, Bike, Bot, CheckCheck, ChevronDown, ClipboardPaste, Coffee, FileText, Flower2, Mail, PenLine, ScanSearch, ShieldAlert, ShieldCheck, Sparkles, Trophy, UserCheck } from "lucide-react";
 import { GuardBadges } from "@/components/guard-badges";
 import type { ShowcaseExample } from "@/lib/showcase";
 import { Badge } from "@/components/ui/badge";
@@ -53,7 +53,11 @@ export function HowItWorks({ defaultOpen, language, mode, t }: {
   t: InterfaceCopy;
 }) {
   const [exampleId, setExampleId] = useState<string>(SHOWCASE[0].id);
-  const example = SHOWCASE.find((item) => item.id === exampleId) ?? SHOWCASE[0];
+  const availableExamples = SHOWCASE.filter((item) => item.modes.some((availableMode) => availableMode === mode));
+  const example = availableExamples.find((item) => item.id === exampleId) ?? availableExamples[0] ?? SHOWCASE[0];
+  useEffect(() => {
+    if (exampleId !== example.id) setExampleId(example.id);
+  }, [exampleId, example.id]);
   const steps = mode === "rewrite" ? t.howItWorksSteps : t.writeHowItWorksSteps;
   const exampleTabs = mode === "rewrite" ? t.exampleTabs : t.writeExampleTabs;
   const stepIcons = mode === "rewrite" ? [ClipboardPaste, ShieldCheck, Sparkles, ScanSearch] : [PenLine, ShieldCheck, Bot, Sparkles, ScanSearch];
@@ -108,16 +112,16 @@ export function HowItWorks({ defaultOpen, language, mode, t }: {
             <ToggleGroup
               type="single"
               size="sm"
-              value={exampleId}
+              value={example.id}
               aria-label={t.exampleTitle}
               className="flex-wrap justify-start"
               onValueChange={(value) => {
                 if (value) setExampleId(value);
               }}
             >
-              {SHOWCASE.map((item) => (
+              {availableExamples.map((item) => (
                 <ToggleGroupItem key={item.id} value={item.id} aria-label={item.label[language]} className="gap-1.5 text-xs">
-                  {item.id === "cafe" ? <Coffee aria-hidden="true" className="size-4 shrink-0" /> : <Mail aria-hidden="true" className="size-4 shrink-0" />}
+                  {item.id === "cafe" ? <Coffee aria-hidden="true" className="size-4 shrink-0" /> : item.id === "bengkel" ? <Bike aria-hidden="true" className="size-4 shrink-0" /> : item.id === "bunga" ? <Flower2 aria-hidden="true" className="size-4 shrink-0" /> : <Mail aria-hidden="true" className="size-4 shrink-0" />}
                   {item.label[language]}
                 </ToggleGroupItem>
               ))}
@@ -146,7 +150,7 @@ export function HowItWorks({ defaultOpen, language, mode, t }: {
               ) : (
                 <ExampleVerdict guard={example.guard.draft} language={language} t={t} />
               )}
-              {mode === "rewrite" && <p className="mt-3 text-xs text-muted-foreground">{t.draftExampleNote}</p>}
+              {mode === "rewrite" && <p className="mt-3 text-xs text-muted-foreground">{"draftNote" in example ? example.draftNote[language] : t.draftExampleNote}</p>}
             </TabsContent>
             <TabsContent value="base">
               <Card className="max-h-96 overflow-y-auto p-4 shadow-none">
@@ -155,7 +159,7 @@ export function HowItWorks({ defaultOpen, language, mode, t }: {
                 </p>
               </Card>
               <ExampleVerdict guard={mode === "write" ? example.guard.draft : example.guard.base} language={language} t={t}>
-                {mode === "rewrite" && <Badge variant="secondary" className="tabular-nums">{example.seconds.base.toFixed(1)} s</Badge>}
+                {(mode === "rewrite" || example.id === "bunga") && <Badge variant="secondary" className="tabular-nums">{example.seconds.base.toFixed(1)} s</Badge>}
               </ExampleVerdict>
               <p className="mt-3 text-xs text-muted-foreground">
                 {mode === "write" ? t.writeDraftExampleNote : t.baseExampleNote}

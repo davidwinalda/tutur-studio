@@ -14,3 +14,6 @@
 
 - [x] Add theme-aware illustration, icons, and static benchmark comparison bars without changing behavior or order.
 - [x] Run existing tests and check both languages, themes, and mobile presentation.
+
+- [x] Add exact workshop and flower-shop examples with mode filtering, draft attribution, and timing.
+- [x] Test mode availability, selection fallback, and fact highlights; check the example picker in the browser.

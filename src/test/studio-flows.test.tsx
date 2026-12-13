@@ -271,7 +271,7 @@ describe("Tutur Studio authenticated streaming flows", () => {
     expect(screen.getByRole("tab", { name: "Draf Qwen" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "TuturLM" })).toHaveAttribute("data-state", "active");
 
-    for (const example of SHOWCASE) {
+    for (const example of SHOWCASE.filter((item) => item.modes.some((mode) => mode === "write"))) {
       fireEvent.click(screen.getByRole("radio", { name: example.label.id }));
       const briefTab = screen.getByRole("tab", { name: "Kebutuhan" });
       fireEvent.mouseDown(briefTab, { button: 0, ctrlKey: false });
@@ -324,6 +324,44 @@ describe("Tutur Studio authenticated streaming flows", () => {
     const briefPanel = within(screen.getByRole("tabpanel"));
     expect(briefPanel.getByText("Cek keamanan: lolos")).toBeInTheDocument();
     expect(briefPanel.queryByText("White Circle")).not.toBeInTheDocument();
+  });
+
+  it("filters mode-specific examples, resets unavailable selections, and highlights every new fact", async () => {
+    mockSession(null);
+    render(<AuthProvider><Index /></AuthProvider>);
+    expect(await screen.findByText("Lihat contoh nyata")).toBeInTheDocument();
+    const picker = () => within(screen.getByRole("radiogroup", { name: "Lihat contoh nyata" }));
+    expect(picker().getAllByRole("radio").map((item) => item.getAttribute("aria-label"))).toEqual([
+      "Caption Instagram kafe", "Email undangan interview", "WA bengkel motor",
+    ]);
+    fireEvent.click(picker().getByRole("radio", { name: "WA bengkel motor" }));
+    for (const fact of SHOWCASE[2].facts) {
+      expect(within(screen.getByRole("tabpanel")).getAllByText(fact, { selector: "mark" }).length).toBeGreaterThan(0);
+    }
+    const aiTab = screen.getByRole("tab", { name: "Draf AI" });
+    fireEvent.mouseDown(aiTab, { button: 0, ctrlKey: false });
+    fireEvent.click(aiTab);
+    expect(screen.getByRole("tabpanel")).toHaveTextContent(SHOWCASE[2].draftNote.id);
+    const writeTab = screen.getByRole("tab", { name: "Tulis dari nol" });
+    fireEvent.mouseDown(writeTab, { button: 0, ctrlKey: false });
+    fireEvent.click(writeTab);
+    expect(picker().getAllByRole("radio").map((item) => item.getAttribute("aria-label"))).toEqual([
+      "Caption Instagram kafe", "Email undangan interview", "Caption toko bunga",
+    ]);
+    expect(picker().getByRole("radio", { name: "Caption Instagram kafe" })).toHaveAttribute("data-state", "on");
+    fireEvent.click(picker().getByRole("radio", { name: "Caption toko bunga" }));
+    for (const fact of SHOWCASE[3].facts) {
+      expect(within(screen.getByRole("tabpanel")).getAllByText(fact, { selector: "mark" }).length).toBeGreaterThan(0);
+    }
+    const draftTab = screen.getByRole("tab", { name: "Draf Qwen" });
+    fireEvent.mouseDown(draftTab, { button: 0, ctrlKey: false });
+    fireEvent.click(draftTab);
+    expect(screen.getByRole("tabpanel").querySelector("p")?.textContent).toBe(SHOWCASE[3].draft);
+    expect(within(screen.getByRole("tabpanel")).getByText("17.1 s")).toBeInTheDocument();
+    const rewriteTab = screen.getByRole("tab", { name: "Rapikan draf" });
+    fireEvent.mouseDown(rewriteTab, { button: 0, ctrlKey: false });
+    fireEvent.click(rewriteTab);
+    expect(picker().getByRole("radio", { name: "Caption Instagram kafe" })).toHaveAttribute("data-state", "on");
   });
 
   it("highlights every fact in both examples and switches the brief", async () => {

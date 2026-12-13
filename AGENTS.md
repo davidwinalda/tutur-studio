@@ -36,3 +36,5 @@ use the editor.
 - Share GuardBadges between live results and static examples so policy translations and badge styling stay consistent.
 
 - Benchmark bar widths use literal Tailwind classes so production CSS includes them.
+
+- Filter static showcase entries by their modes and reset unavailable selections to the first available entry; optional draftNote overrides retain per-example attribution without changing shared copy.

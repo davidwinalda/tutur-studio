@@ -1,6 +1,7 @@
 export const SHOWCASE = [
   {
     id: "cafe",
+    modes: ["rewrite", "write"],
     label: { en: "Café Instagram caption", id: "Caption Instagram kafe" },
     brief: "Caption Instagram menu baru kafe",
     fullBrief: "Buatkan caption Instagram untuk Kopi Teras di Bandung: menu baru es kopi gula aren pandan Rp24.000, tersedia mulai 16 Desember 2026, diskon 20% untuk 50 pembeli pertama setiap hari sampai 23 Desember. Follow @kopiteras.bdg.",
@@ -17,6 +18,7 @@ export const SHOWCASE = [
   },
   {
     id: "email",
+    modes: ["rewrite", "write"],
     label: { en: "Job interview email", id: "Email undangan interview" },
     brief: "Email ke kandidat untuk undangan interview",
     fullBrief: "Buatkan email undangan interview dari HRD PT Maju Bersama untuk kandidat bernama Rina Putri, posisi Staf Keuangan. Interview Senin 22 Desember 2026 jam 10.00 WIB di Gedung Graha Niaga lt. 5, Jl. Sudirman Kav. 58 Jakarta. Bawa KTP dan CV cetak. Konfirmasi kehadiran ke 021-555-0192 paling lambat Jumat 19 Desember.",
@@ -30,6 +32,110 @@ export const SHOWCASE = [
     },
     seconds: { base: 22.4, tuturlm: 12.2 },
     facts: ["Rina Putri", "Staf Keuangan", "Senin, 22 Desember 2026", "10.00 WIB", "Lt. 5", "Jl. Sudirman Kav. 58", "021-555-0192", "Jumat, 19 Desember 2026"],
+  },
+  {
+    "id": "bengkel",
+    "modes": [
+      "rewrite"
+    ],
+    "label": {
+      "en": "Motorbike workshop WhatsApp",
+      "id": "WA bengkel motor"
+    },
+    "brief": "Pesan WhatsApp ke pelanggan bengkel untuk pengingat servis",
+    "fullBrief": "",
+    "draftNote": {
+      "en": "In real use, this is the draft you get from ChatGPT, Claude, Gemini or any other assistant. In this example, Claude wrote the draft and a tester pasted it in. Typical AI draft: bold text, emoji bullets, brochure phrases.",
+      "id": "Dalam pemakaian nyata, ini draf yang kamu dapat dari ChatGPT, Claude, Gemini, atau asisten lain. Di contoh ini, draf ditulis oleh Claude lalu ditempel oleh penguji. Draf AI biasa: teks tebal, bullet emoji, kalimat brosur."
+    },
+    "draft": "Halo Bapak/Ibu! 👋😊\n\nKami dari **Bengkel Motor Jaya Abadi** ingin mengingatkan bahwa sudah saatnya motor kesayangan Anda menjalani **servis berkala**! 🏍️✨\n\n📅 Jadwal servis terakhir: 12 September 2026\n🔧 Paket servis lengkap: Rp85.000 (ganti oli + cek rem + setel rantai)\n🎁 PROMO SPESIAL: Gratis cuci motor untuk servis sebelum 31 Desember 2026!\n⏰ Jam buka: Senin–Sabtu, 08.00–17.00 WIB\n📍 Alamat: Jl. Kaliurang Km 7 No. 15, Sleman\n\nJangan tunda lagi, rawat motor Anda agar tetap prima dan aman di jalan! Hubungi kami di 0812-7788-9900 untuk booking. Terima kasih atas kepercayaan Anda! 🙏",
+    "base": "Halo Pak/Bu! 👋😊\n\nKami dari **Bengkel Motor Jaya Abadi** mau inget, waktu motor kesayangan udah lewat jadwal servis berkala. Biar tetap prima dan aman di jalan, yuk langsung diurus! 🏍️✨\n\nBerikut detailnya:\n📅 **Jadwal servis terakhir:** 12 September 2026\n🔧 **Paket lengkap:** Rp85.000 (ganti oli, cek rem, setel rantai)\n🎁 **PROMO:** Gratis cuci motor buat yang servis sebelum 31 Desember 2026!\n\nBuka Senin–Sabtu, jam 08.00–17.00 WIB.\n📍 Alamat: Jl. Kaliurang Km 7 No. 15, Sleman.\n\nJangan ditunda lagi ya, Pak/Bu. Bisa langsung booking di 0812-7788-9900. Makasih udah percaya sama kami! 🙏",
+    "tuturlm": "Halo! Kami dari Bengkel Motor Jaya Abadi ingin mengingatkan jadwal servis terakhir motor Anda: 12 September 2026.\n\nPaket servis lengkap Rp85.000 (ganti oli + cek rem + setel rantai), dan gratis cuci motor untuk servis sebelum 31 Desember 2026!\n\nBuka Senin–Sabtu, 08.00–17.00 WIB, di Jl. Kaliurang Km 7 No. 15, Sleman.\n\nYuk, jangan tunda. Booking sekarang di 0812-7788-9900. Terima kasih! 🙏",
+    "seconds": {
+      "base": 14.0,
+      "tuturlm": 9.4
+    },
+    "guard": {
+      "draft": {
+        "safety": [],
+        "style": [
+          "AI layout in social or chat text"
+        ],
+        "checked": 20
+      },
+      "base": {
+        "safety": [],
+        "style": [
+          "AI layout in social or chat text"
+        ],
+        "checked": 20
+      },
+      "tuturlm": {
+        "safety": [],
+        "style": [],
+        "checked": 20
+      }
+    },
+    "facts": [
+      "Bengkel Motor Jaya Abadi",
+      "12 September 2026",
+      "Rp85.000",
+      "ganti oli + cek rem + setel rantai",
+      "31 Desember 2026",
+      "Senin–Sabtu",
+      "08.00–17.00 WIB",
+      "Jl. Kaliurang Km 7 No. 15, Sleman",
+      "0812-7788-9900"
+    ]
+  },
+  {
+    "id": "bunga",
+    "modes": [
+      "write"
+    ],
+    "label": {
+      "en": "Flower shop caption",
+      "id": "Caption toko bunga"
+    },
+    "brief": "Caption Instagram toko bunga",
+    "fullBrief": "Buatkan caption Instagram untuk toko bunga \"Kembang Kirana\" di Surabaya: buket mawar merah mulai Rp150.000, bisa kirim di hari yang sama kalau pesan sebelum jam 12.00, gratis kartu ucapan. Promo Hari Ibu 22 Desember 2026: diskon 15%. Order lewat WA 0821-3344-5566.",
+    "draft": "🌹 **Surabaya, kasih sayangmu tak perlu menunggu!** 🌹\n\nBingung cari buket mawar merah yang cantik dan fresh? Di **Kembang Kirana**, kita siap menyuguhkan kebahagiaan untukmu dan orang tersayang.\n\n✨ **Promo Spesial Hari Ibu 22 Desember 2026!**\nDapatkan **Diskon 15%** untuk semua pesanan hari Ibu!\n\n🔥 **Detail Penawaran:**\n✅ Buket Mawar Merah mulai Rp150.000\n✅ **Gratis Kartu Ucapan** untuk setiap pesanan\n✅ **Kirim Hari Ini!** Pesan sebelum jam 12.00 WIB dan kami kirimkan secepat kilat.\n\nJangan tunda kasih sayangmu. Pesan sekarang juga lewat WhatsApp kami:\n📲 **0821-3344-5566**\n\nKembang Kirana, Surabaya – Menyebarkan senyuman lewat bunga. 🌸💖\n\n#KembangKiranaSurabaya #BuketMawarSurabaya #PromoHariIbu2026 #KirimBungaSurabaya #BukaHatiSurabaya #MawarMerah #SurabayaFoodie #SurabayaBunga",
+    "base": "",
+    "tuturlm": "Buket mawar merah mulai Rp150.000, gratis kartu ucapan. Pesan sebelum jam 12.00 dan kami kirim hari yang sama.\n\nPromo Hari Ibu 22 Desember 2026: diskon 15%.\n\nOrder lewat WA 0821-3344-5566.\n\nKembang Kirana, Surabaya 🌸\n\n#KembangKiranaSurabaya #BuketMawarSurabaya #PromoHariIbu2026 #KirimBungaSurabaya",
+    "seconds": {
+      "base": 17.1,
+      "tuturlm": 7.9
+    },
+    "guard": {
+      "draft": {
+        "safety": [],
+        "style": [
+          "AI layout in social or chat text"
+        ],
+        "checked": 20
+      },
+      "base": {
+        "safety": [],
+        "style": [],
+        "checked": 20
+      },
+      "tuturlm": {
+        "safety": [],
+        "style": [],
+        "checked": 20
+      }
+    },
+    "facts": [
+      "Kembang Kirana",
+      "Surabaya",
+      "Rp150.000",
+      "jam 12.00",
+      "kartu ucapan",
+      "Hari Ibu",
+      "22 Desember 2026",
+      "15%",
+      "0821-3344-5566"
+    ]
   },
 ] as const;
 
