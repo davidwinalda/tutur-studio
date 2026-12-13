@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { ArrowRight, Bot, CheckCheck, ChevronDown, ClipboardPaste, Coffee, FileText, Mail, PenLine, ScanSearch, ShieldAlert, ShieldCheck, Sparkles, Trophy, UserCheck } from "lucide-react";
 import { GuardBadges } from "@/components/guard-badges";
 import type { ShowcaseExample } from "@/lib/showcase";
@@ -30,16 +30,18 @@ function HighlightedFacts({ text, facts }: { text: string; facts: readonly strin
   );
 }
 
-function ExampleVerdict({ guard, language, t }: {
+function ExampleVerdict({ guard, language, t, children }: {
   guard: ShowcaseExample["guard"]["draft"] | ShowcaseExample["guard"]["base"] | ShowcaseExample["guard"]["tuturlm"];
   language: Language;
   t: InterfaceCopy;
+  children?: ReactNode;
 }) {
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t pt-3">
+    <div className="mt-3 flex flex-wrap items-center gap-2 border-t pt-3">
       <span className="mr-1 inline-flex items-center gap-1 text-xs text-muted-foreground"><ShieldCheck aria-hidden="true" className="size-4 shrink-0" />White Circle</span>
       <GuardBadges guard={{ safety: [...guard.safety], style: [...guard.style], checked: guard.checked }} language={language} t={t} />
       <span className="text-xs text-muted-foreground">{t.exampleGuardSummary}</span>
+      {children}
     </div>
   );
 }
@@ -152,13 +154,12 @@ export function HowItWorks({ defaultOpen, language, mode, t }: {
                   {mode === "write" ? example.draft : example.base}
                 </p>
               </Card>
-              <ExampleVerdict guard={mode === "write" ? example.guard.draft : example.guard.base} language={language} t={t} />
+              <ExampleVerdict guard={mode === "write" ? example.guard.draft : example.guard.base} language={language} t={t}>
+                {mode === "rewrite" && <Badge variant="secondary" className="tabular-nums">{example.seconds.base.toFixed(1)} s</Badge>}
+              </ExampleVerdict>
               <p className="mt-3 text-xs text-muted-foreground">
                 {mode === "write" ? t.writeDraftExampleNote : t.baseExampleNote}
               </p>
-              {mode === "rewrite" && (
-                <p className="mt-1 text-xs tabular-nums text-muted-foreground">{example.seconds.base.toFixed(1)} s</p>
-              )}
             </TabsContent>
             <TabsContent value="tuturlm">
               <Card className="max-h-96 overflow-y-auto border-primary/40 p-4 shadow-none">
@@ -166,11 +167,10 @@ export function HowItWorks({ defaultOpen, language, mode, t }: {
                   <HighlightedFacts text={example.tuturlm} facts={example.facts} />
                 </p>
               </Card>
-              <ExampleVerdict guard={example.guard.tuturlm} language={language} t={t} />
-              <div className="mt-3 flex flex-wrap gap-2">
+              <ExampleVerdict guard={example.guard.tuturlm} language={language} t={t}>
                 <Badge className="gap-1 border-transparent bg-success text-success-foreground"><CheckCheck aria-hidden="true" className="size-3.5 shrink-0" />{t.exampleFactsKept}</Badge>
                 <Badge variant="secondary" className="tabular-nums">{example.seconds.tuturlm.toFixed(1)} s</Badge>
-              </div>
+              </ExampleVerdict>
             </TabsContent>
           </Tabs>
           {mode === "write" && <p className="mt-4 text-xs leading-relaxed text-muted-foreground">{t.writeModeExampleNote}</p>}

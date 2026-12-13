@@ -12,7 +12,6 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAuth } from "@/components/auth-provider";
 import { GuardBadges } from "@/components/guard-badges";
-import { DraftIllustration } from "@/components/draft-illustration";
 import { HowItWorks } from "@/components/how-it-works";
 import { lovable } from "@/integrations/lovable";
 import {
@@ -484,15 +483,12 @@ export function Index() {
     <div className="min-h-screen bg-background">
       <div className="mx-auto max-w-6xl px-4 py-8 sm:px-8 sm:py-12">
         <header className="flex flex-col-reverse gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex min-w-0 items-center gap-4">
-            <div className="min-w-0">
+          <div className="min-w-0">
             <h1 className="text-3xl font-semibold tracking-tight">
               tutur<span className="text-primary">.</span> <span className="font-normal text-muted-foreground">Studio</span>
             </h1>
             <p className="mt-2 max-w-2xl text-muted-foreground">{t.intro}</p>
             {language === "en" && <p className="mt-2 max-w-2xl text-xs text-muted-foreground">{t.indonesianNote}</p>}
-            </div>
-            <DraftIllustration />
           </div>
           <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 self-end sm:self-auto">
             <StatusPill status={status} onRetry={() => setRetryNonce((value) => value + 1)} t={t} />

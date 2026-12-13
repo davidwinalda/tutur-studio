@@ -35,4 +35,4 @@ use the editor.
 
 - Share GuardBadges between live results and static examples so policy translations and badge styling stay consistent.
 
-- Keep the decorative draft illustration in its own client-safe SVG component using semantic tokens; benchmark bar widths use literal Tailwind classes so production CSS includes them.
+- Benchmark bar widths use literal Tailwind classes so production CSS includes them.
